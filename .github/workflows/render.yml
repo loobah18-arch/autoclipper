@@ -1,0 +1,192 @@
+name: Render In This Town Never Blink (Three.js, CPU only)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "stills = check frames only | test = stills + audio + 5 s test clip | full = render the whole 30 s film"
+        required: true
+        default: stills
+        type: choice
+        options: [stills, test, full]
+
+jobs:
+  stills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Chrome libraries, ffmpeg and npm deps
+        run: bash tools/ci-setup.sh
+      - name: Capture check stills (SwiftShader software WebGL, no GPU)
+        run: node capture.mjs --stills 1,3.4,5.6,7.5,9,10.6,11.55,12.15,12.9,13.8,14.6,14.98,15.4,16.5,18.4,20.2,21.6,22.4,23.6,24.6,26,27.3,28.6,29.5 --out stills
+      - name: Contact sheet
+        run: |
+          ffmpeg -y -v error -i stills/still_%02d.png -vf "scale=360:640,tile=4x6:padding=4:margin=4" -frames:v 1 stills/contact.jpg
+          ls -lh stills/ | tail -3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: check-stills
+          path: stills/
+          retention-days: 14
+
+  voice:
+    if: ${{ github.event.inputs.mode == 'test' || github.event.inputs.mode == 'full' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Kokoro narrator stack (CPU)
+        run: |
+          pip install -q 'torch==2.6.0' --index-url https://download.pytorch.org/whl/cpu
+          pip install -q 'kokoro>=0.9.4,<1.0' 'transformers>=4.48,<5.0' soundfile numpy
+      - name: Build the 30 s soundtrack (Kokoro narration + numpy score/SFX)
+        run: python3 tools/make_audio.py --out audio.wav --voice-report narration.json
+      - name: Inspect audio
+        run: |
+          ffprobe -v error -show_entries format=duration,size -of csv audio.wav
+          cat narration.json
+          ffmpeg -hide_banner -nostats -i audio.wav -af "ebur128=peak=true" -f null - 2>&1 | sed -n '/Summary:/,$p'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: soundtrack
+          path: |
+            audio.wav
+            narration.json
+          retention-days: 14
+
+  testclip:
+    if: ${{ github.event.inputs.mode == 'test' }}
+    needs: [stills, voice]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Chrome libraries, ffmpeg and npm deps
+        run: bash tools/ci-setup.sh
+      - name: Capture 150 frames (first 5.0 s test)
+        run: node capture.mjs --start-frame 0 --end-frame 149 --fps 30 --out frames
+      - uses: actions/download-artifact@v4
+        with:
+          name: soundtrack
+          path: audio/
+      - name: Encode 5 s test clip with audio
+        run: |
+          ffmpeg -y -v error -framerate 30 -i frames/frame_%06d.png -i audio/audio.wav -t 5.0 \
+            -filter_complex "[0:v]noise=alls=4:allf=t,format=yuv420p[v];[1:a]alimiter=limit=0.84:attack=5:release=50,loudnorm=I=-14:TP=-1.5:LRA=11[a]" \
+            -map "[v]" -map "[a]" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -r 30 -c:a aac -b:a 192k -ar 44100 -movflags +faststart test_5s.mp4
+          ffmpeg -y -v error -i test_5s.mp4 -vf "fps=1,scale=270:480,tile=5x1:padding=4:margin=4" -frames:v 1 test_sheet.jpg
+          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate -of compact test_5s.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esha-test-5s
+          path: |
+            test_5s.mp4
+            test_sheet.jpg
+          retention-days: 14
+
+  render:
+    if: ${{ github.event.inputs.mode == 'full' }}
+    needs: [stills, voice]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Chrome libraries, ffmpeg and npm deps
+        run: bash tools/ci-setup.sh
+      - name: Capture frames ${{ matrix.shard }}/6 (SwiftShader, CPU)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          START=$(( SHARD * 150 )); END=$(( START + 149 ))
+          echo "frames ${START}-${END}"
+          node capture.mjs --start-frame "$START" --end-frame "$END" --fps 30 --out frames
+      - name: Encode shard video
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          START=$(( SHARD * 150 ))
+          ffmpeg -y -v error -framerate 30 -start_number "$START" -i frames/frame_%06d.png -frames:v 150 \
+            -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -movflags +faststart "part_$(printf '%02d' "$SHARD").mp4"
+          ls -lh part_*.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-shard-${{ matrix.shard }}
+          path: part_*.mp4
+          retention-days: 1
+          if-no-files-found: error
+
+  stitch:
+    if: ${{ github.event.inputs.mode == 'full' }}
+    needs: [render, voice]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the 6 video shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: film-shard-*
+          merge-multiple: true
+          path: shards/
+      - name: Download the soundtrack
+        uses: actions/download-artifact@v4
+        with:
+          name: soundtrack
+          path: audio/
+      - name: Mux picture + soundtrack (grain, two-pass loudness to -14 LUFS / -1.5 dBTP, AAC 192k)
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          fi
+          ls -1 shards/part_*.mp4 | sort | awk '{print "file \x27"$0"\x27"}' > concat.txt
+          cat concat.txt
+          CHAIN="alimiter=limit=0.84:attack=5:release=50,loudnorm=I=-14:TP=-1.5:LRA=11"
+          ffmpeg -hide_banner -nostats -i audio/audio.wav -af "$CHAIN:print_format=json" -f null - 2> ln.log
+          python3 - <<'PY' > ln.env
+          import json
+          s = open('ln.log').read()
+          j = json.loads(s[s.rindex('{'):s.rindex('}') + 1])
+          print(f"MI={j['input_i']} MTP={j['input_tp']} MLRA={j['input_lra']} MTH={j['input_thresh']} TOFF={j['target_offset']}")
+          PY
+          cat ln.env
+          . ./ln.env
+          ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i concat.txt -i audio/audio.wav \
+            -filter_complex "[1:a]${CHAIN}:measured_I=${MI}:measured_TP=${MTP}:measured_LRA=${MLRA}:measured_thresh=${MTH}:offset=${TOFF}:linear=true:print_format=summary[aout];[0:v]noise=alls=4:allf=t,format=yuv420p[vout]" \
+            -map "[vout]" -map "[aout]" -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -r 30 -movflags +faststart -c:a aac -b:a 192k -ar 44100 -t 30.0 out_final.mp4
+          ffmpeg -y -v error -i out_final.mp4 -vf "fps=2/3,scale=270:480,tile=5x4:padding=4:margin=4" -frames:v 1 contact.jpg
+          {
+            echo "== video =="
+            ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames:format=duration,size,bit_rate -of default=nw=1 out_final.mp4
+            echo "== audio =="
+            ffmpeg -hide_banner -nostats -i out_final.mp4 -vn -af "ebur128=peak=true" -f null - 2>&1 | sed -n '/Summary:/,$p'
+          } | tee stats.txt
+          ls -lh out_final.mp4 contact.jpg stats.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esha-30s
+          path: |
+            out_final.mp4
+            contact.jpg
+            stats.txt
+            audio/narration.json
+          retention-days: 30
+          if-no-files-found: error

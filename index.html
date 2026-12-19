@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>In This Town: Never Blink</title>
+  <link rel="stylesheet" href="src/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/node_modules/three/build/three.module.js",
+        "three/addons/": "/node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="vignette"></div>
+    <div id="flash"></div>
+    <div id="titlecard" class="card"></div>
+    <div id="captions"></div>
+    <div id="endcard" class="card"></div>
+    <div id="hey"></div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

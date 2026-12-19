@@ -1,0 +1,15 @@
+{
+  "name": "esha",
+  "private": true,
+  "type": "module",
+  "description": "In This Town: Never Blink \u2014 a 30-second blocky 3D short rendered entirely in GitHub Actions",
+  "scripts": {
+    "stills": "node capture.mjs --stills 1,3.4,5.6,7.5,9,10.6,11.55,12.15,12.9,13.8,14.6,14.98,15.4,16.5,18.4,20.2,21.6,22.4,23.6,24.6,26,27.3,28.6,29.5 --out stills",
+    "audio": "python3 tools/make_audio.py --out audio.wav --voice-report narration.json",
+    "frames": "node capture.mjs --start-frame 0 --end-frame 899 --fps 30 --out frames"
+  },
+  "dependencies": {
+    "puppeteer": "^24.0.0",
+    "three": "0.180.0"
+  }
+}
