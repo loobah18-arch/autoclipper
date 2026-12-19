@@ -52,9 +52,13 @@ jobs:
         run: python3 tools/make_audio.py --out audio.wav --voice-report narration.json
       - name: Inspect audio
         run: |
-          ffprobe -v error -show_entries format=duration,size -of csv audio.wav
-          cat narration.json
-          ffmpeg -hide_banner -nostats -i audio.wav -af "ebur128=peak=true" -f null - 2>&1 | sed -n '/Summary:/,$p'
+          python3 - <<'PY'
+          import json, os, wave
+          with wave.open('audio.wav') as w:
+              print('audio.wav', round(w.getnframes() / w.getframerate(), 3), 's', w.getnchannels(), 'ch', w.getframerate(), 'Hz', os.path.getsize('audio.wav'), 'bytes')
+          for r in json.load(open('narration.json')):
+              print(f"{r['start']:6.2f}s  dur {r['dur']:.2f}s  avail {r['avail']:.2f}s  x{r['speedup']}  {r['text']}")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: soundtrack
