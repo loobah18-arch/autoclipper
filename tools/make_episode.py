@@ -29,7 +29,7 @@ PROVIDERS = {
     "opencode": {
         "env": "OPENCODE_API_KEY",
         "url": "https://opencode.ai/inference/openai/v1/chat/completions",
-        "models": ["deepseek-v4.1-flash", "glm-5.3-flash"],
+        "models": ["deepseek-v4.1-flash", "glm-5.3-flash", "deepseek-v4.1-flash-free", "mimo-v2.6-flash-free"],
         "json_mode": False,
     },
     "groq": {
@@ -176,8 +176,10 @@ def write_episode(idea, item_arg, model_arg, provider_arg="auto"):
                     pass
                 last_err = f"HTTP {e.code} from {prov_name}/{model} {detail}".strip()
                 print(last_err, file=sys.stderr)
-                if e.code not in (400, 403, 404, 410):
+                if e.code not in (400, 402, 403, 404, 410):
                     raise SystemExit(f"{prov_name} request failed: {last_err}") from e
+                if e.code == 402 and prov_name == "opencode":
+                    print("hint: paid model needs balance (console billing) — trying free models next.", file=sys.stderr)
                 if e.code == 403 and prov_name == "opencode":
                     print("hint: OpenCode free-tier models return 403 outside the OpenCode app; "
                           "pick a paid model (default deepseek-v4.1-flash) or a Go subscription.", file=sys.stderr)
