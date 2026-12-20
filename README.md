@@ -28,14 +28,14 @@ Narrated, scored, captioned and graded in the pipeline: Three.js scene → headl
 
 ## Make a new episode automatically (auto mode)
 
-One-time writer setup, your choice:
+One-time writer setup — pick one (the writer tries Groq first, then OpenCode):
 - **OpenCode** (recommended, no static secret): create the key at opencode.ai/console — for the GitHub Actions form use repository `loobah18-arch/autoclipper`, branch `main`, **Models only** permission, and leave Allowed IP addresses **blank** (GitHub runner IPs change every run). The workflow then signs in per-run via GitHub OIDC token exchange (`id-token: write` in the episode job) — nothing to paste into repo secrets. ⚠️ OpenCode free-tier models only work inside the OpenCode app (HTTP 403 from scripts); from GitHub use a cheap paid model (default `deepseek-v4.1-flash`, a fraction of a cent per episode) or a Go plan. A static `OPENCODE_API_KEY` secret also works as a fallback.
-- **Groq** (`GROQ_API_KEY`): free key from console.groq.com — enough, since an episode is ~1k tokens.
+- **Groq** (`GROQ_API_KEY`, **free — recommended for full automation**): free key from console.groq.com; an episode is ~1k tokens, far inside free limits. Zero cost, zero chat needed: GitHub form alone makes the film.
 
 Then: Actions → **Render In This Town Never Blink** → Run workflow → `mode` = **auto**, type your idea ("the statue steals her scarf to stay warm"), pick an item (auto/boots/scarf), Run.
 
 What happens, with no human in the loop:
-1. `tools/make_episode.py` asks your configured writer (OpenCode `deepseek-v4.1-flash` first, else Groq `llama-3.3-70b-versatile`) for a 13-line script in the same town/statue world. Hard validation rejects over-long lines, wrong items, missing twist; one automatic repair retry happens before giving up.
+1. `tools/make_episode.py` asks your configured writer (free Groq `llama-3.3-70b-versatile` first, else OpenCode — models auto-discovered live from the catalog, best available first) for a 13-line script in the same town/statue world. Hard validation rejects over-long lines, wrong items, missing twist; one automatic repair retry happens before giving up.
 2. `tools/build_timeline.py` lays the words onto the **proven shot timings** (only words change between episodes — pacing and cameras cannot drift), and generates `src/episode.js`.
 3. The normal pipeline takes over: stills gate → Kokoro voice + score → 6 render shards → stitch → loudness/grain. The `autoclipper-30s` artifact includes `episode.json` so every film carries its own script.
 

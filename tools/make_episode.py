@@ -153,22 +153,28 @@ def discover_opencode_models(limit=8):
     return [m["id"] for m in ranked[:limit]]
 
 
-def pick_provider(provider_arg, model_arg):
-    order = ["opencode", "groq"] if provider_arg == "auto" else [provider_arg]
+def providers_to_try(provider_arg, model_arg):
+    """All configured writers, best first. Groq leads in auto mode: its free tier is the
+    zero-cost fully-automated path. OpenCode follows (needs balance/Go from scripts)."""
+    order = ["groq", "opencode"] if provider_arg == "auto" else [provider_arg]
+    out = []
     for name in order:
         cfg = PROVIDERS[name]
-        if os.environ.get(cfg["env"]):
-            pool = list(cfg["models"])
-            if name == "opencode":
-                pool = discover_opencode_models() + pool
-            seen, models = set(), []
-            for m in ([model_arg] if model_arg else []) + pool:
-                if m and m not in seen:
-                    seen.add(m)
-                    models.append(m)
-            return name, cfg, models[:10]
-    raise SystemExit("no LLM key set: add OPENCODE_API_KEY (oc_sk_... from opencode.ai/console) "
-                     "or GROQ_API_KEY as a GitHub Actions secret, or use --from-file.")
+        if not os.environ.get(cfg["env"]):
+            continue
+        pool = list(cfg["models"])
+        if name == "opencode":
+            pool = discover_opencode_models() + pool
+        seen, models = set(), []
+        for m in ([model_arg] if model_arg else []) + pool:
+            if m and m not in seen:
+                seen.add(m)
+                models.append(m)
+        out.append((name, cfg, models[:10]))
+    if not out:
+        raise SystemExit("no LLM key set: add GROQ_API_KEY (free tier, console.groq.com) "
+                         "or OPENCODE_API_KEY as a GitHub Actions secret, or use --from-file.")
+    return out
 
 
 def llm_chat(cfg, messages, model, timeout=90):
@@ -197,12 +203,8 @@ def extract_json(raw):
         return json.loads(raw[i:j + 1])
 
 
-def write_episode(idea, item_arg, model_arg, provider_arg="auto"):
-    prov_name, cfg, models = pick_provider(provider_arg, model_arg)
-    item_rule = (f'The stolen item MUST be "{item_arg}".' if item_arg != "auto"
-                 else 'Choose the stolen item: "boots" (red boots / sneakers) or "scarf" (yellow scarf).')
-    user = (f"IDEA: {idea}\n{item_rule}\nWrite the 13 lines for these beats:\n"
-            + "\n".join(f"{i + 1}. {p} (max {w} words)" for i, (p, w) in enumerate(BEATS)))
+def try_provider(prov_name, cfg, models, user, item_arg):
+    """One writer, up to 2 tries (script + one repair). Returns episode or None."""
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
     last_err = None
     for attempt in range(2):
@@ -220,36 +222,48 @@ def write_episode(idea, item_arg, model_arg, provider_arg="auto"):
                     pass
                 last_err = f"HTTP {e.code} from {prov_name}/{model} {detail}".strip()
                 print(last_err, file=sys.stderr)
-                if e.code not in (400, 402, 403, 404, 410, 429):
-                    raise SystemExit(f"{prov_name} request failed: {last_err}") from e
-                if e.code == 402 and prov_name == "opencode":
-                    print("hint: paid model needs balance (console billing) — trying free models next.", file=sys.stderr)
-                if e.code == 403 and prov_name == "opencode":
-                    print("hint: OpenCode free-tier models return 403 outside the OpenCode app; "
-                          "pick a paid model (default deepseek-v4.1-flash) or a Go subscription.", file=sys.stderr)
+                if e.code not in (400, 401, 402, 403, 404, 410, 429):
+                    print(f"{prov_name} hard failure, moving to next writer", file=sys.stderr)
+                    return None
             except urllib.error.URLError as e:
-                raise SystemExit(f"cannot reach {prov_name} API: {e}") from e
+                last_err = f"cannot reach {prov_name} API: {e}"
+                print(last_err, file=sys.stderr)
+                return None
         if raw is None:
-            raise SystemExit(f"no {prov_name} model answered: {last_err}")
+            print(f"no {prov_name} model answered ({last_err}); trying next writer", file=sys.stderr)
+            return None
         try:
             ep = normalize(extract_json(raw))
         except json.JSONDecodeError as e:
             errs = [f"not valid JSON: {e}"]
-            ep = None
         else:
             errs = validate_episode(ep, item_arg)
         if not errs:
             return ep
-        print("script rejected:", file=sys.stderr)
+        print(f"script rejected by {prov_name}:", file=sys.stderr)
         for e in errs:
             print(" -", e, file=sys.stderr)
-        # one repair retry with the errors fed back
         messages.append({"role": "assistant", "content": raw})
         messages.append({"role": "user", "content":
                          "Fix these problems and output the corrected full JSON only:\n"
                          + "\n".join(f"- {e}" for e in errs)})
-    raise SystemExit("script failed validation twice; not writing episode.json")
+    return None
 
+
+def write_episode(idea, item_arg, model_arg, provider_arg="auto"):
+    item_rule = (f'The stolen item MUST be "{item_arg}".' if item_arg != "auto"
+                 else 'Choose the stolen item: "boots" (red boots / sneakers) or "scarf" (yellow scarf).')
+    user = (f"IDEA: {idea}\n{item_rule}\nWrite the 13 lines for these beats:\n"
+            + "\n".join(f"{i + 1}. {p} (max {w} words)" for i, (p, w) in enumerate(BEATS)))
+    tried = []
+    for prov_name, cfg, models in providers_to_try(provider_arg, model_arg):
+        tried.append(prov_name)
+        ep = try_provider(prov_name, cfg, models, user, item_arg)
+        if ep is not None:
+            return ep
+        print(f"writer {prov_name} failed; trying next", file=sys.stderr)
+    raise SystemExit(f"all writers failed ({', '.join(tried)}); not writing episode.json. "
+                     "Free path: set GROQ_API_KEY (free tier). OpenCode path needs balance/Go.")
 
 def main():
     ap = argparse.ArgumentParser()
