@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Story writer for automated episodes: idea -> episode.json (via Groq), validated hard.
+"""Story writer for automated episodes: idea -> episode.json (OpenCode or Groq), validated hard.
 
 The film's shots/timings are fixed (see tools/build_timeline.py); the LLM only writes
 new words for the same 13 beats, in the same town, with a stolen-item twist
 (red boots or yellow scarf). Validation rejects anything that overruns its
 narration slot, so a bad script can never reach the renderer.
 
-Usage (CI, secret set):
-  GROQ_API_KEY=... python3 tools/make_episode.py --idea "the statue steals umbrellas" --out episode.json
+Usage (CI, one secret set):
+  OPENCODE_API_KEY=oc_sk_... python3 tools/make_episode.py --idea "the statue steals umbrellas" --out episode.json
+  GROQ_API_KEY=...     python3 tools/make_episode.py --idea "..." --out episode.json   # free alternative
 Offline / chat mode (a human or another model already wrote the JSON):
   python3 tools/make_episode.py --from-file draft.json --out episode.json
 """
@@ -21,8 +22,23 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_timeline as bt  # noqa: E402
 
-API_URL = "https://api.groq.com/openai/v1/chat/completions"
-MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+# OpenAI-compatible chat-completions providers. OpenCode is tried first when its key exists.
+# NOTE (OpenCode docs): free-tier models only work inside the OpenCode app (403 from scripts);
+# from CI use a cheap paid model (defaults below cost a fraction of a cent per episode) or Go.
+PROVIDERS = {
+    "opencode": {
+        "env": "OPENCODE_API_KEY",
+        "url": "https://opencode.ai/inference/openai/v1/chat/completions",
+        "models": ["deepseek-v4.1-flash", "glm-5.3-flash"],
+        "json_mode": False,
+    },
+    "groq": {
+        "env": "GROQ_API_KEY",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+        "json_mode": True,
+    },
+}
 AUTO_ITEMS = ("boots", "scarf")  # phone reads poorly in-her-hand; manual episodes only
 
 # beat: (purpose, max words)
@@ -100,13 +116,23 @@ def normalize(ep):
     return out
 
 
-def groq_chat(messages, model, timeout=90):
-    body = json.dumps({
-        "model": model, "messages": messages, "temperature": 0.75,
-        "max_tokens": 1600, "response_format": {"type": "json_object"},
-    }).encode()
-    req = urllib.request.Request(API_URL, data=body, headers={
-        "Authorization": f"Bearer {os.environ['GROQ_API_KEY']}",
+def pick_provider(provider_arg, model_arg):
+    order = ["opencode", "groq"] if provider_arg == "auto" else [provider_arg]
+    for name in order:
+        cfg = PROVIDERS[name]
+        if os.environ.get(cfg["env"]):
+            models = ([model_arg] if model_arg else []) + [m for m in cfg["models"] if m != model_arg]
+            return name, cfg, models
+    raise SystemExit("no LLM key set: add OPENCODE_API_KEY (oc_sk_... from opencode.ai/console) "
+                     "or GROQ_API_KEY as a GitHub Actions secret, or use --from-file.")
+
+
+def llm_chat(cfg, messages, model, timeout=90):
+    payload = {"model": model, "messages": messages, "temperature": 0.75, "max_tokens": 1600}
+    if cfg["json_mode"]:
+        payload["response_format"] = {"type": "json_object"}
+    req = urllib.request.Request(cfg["url"], data=json.dumps(payload).encode(), headers={
+        "Authorization": f"Bearer {os.environ[cfg['env']]}",
         "Content-Type": "application/json",
     })
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -114,11 +140,18 @@ def groq_chat(messages, model, timeout=90):
     return data["choices"][0]["message"]["content"]
 
 
-def write_episode(idea, item_arg, model_arg):
-    if not os.environ.get("GROQ_API_KEY"):
-        raise SystemExit("GROQ_API_KEY is not set. Add it as a GitHub Actions secret "
-                         "(Settings > Secrets and variables > Actions) or use --from-file.")
-    models = [model_arg] + [m for m in MODELS if m != model_arg] if model_arg else list(MODELS)
+def extract_json(raw):
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        i, j = raw.find("{"), raw.rfind("}")
+        if i < 0 or j <= i:
+            raise
+        return json.loads(raw[i:j + 1])
+
+
+def write_episode(idea, item_arg, model_arg, provider_arg="auto"):
+    prov_name, cfg, models = pick_provider(provider_arg, model_arg)
     item_rule = (f'The stolen item MUST be "{item_arg}".' if item_arg != "auto"
                  else 'Choose the stolen item: "boots" (red boots / sneakers) or "scarf" (yellow scarf).')
     user = (f"IDEA: {idea}\n{item_rule}\nWrite the 13 lines for these beats:\n"
@@ -129,20 +162,28 @@ def write_episode(idea, item_arg, model_arg):
         raw = None
         for model in models:
             try:
-                raw = groq_chat(messages, model)
-                print(f"groq model {model} ok (attempt {attempt + 1})")
+                raw = llm_chat(cfg, messages, model)
+                print(f"{prov_name} model {model} ok (attempt {attempt + 1})")
                 break
             except urllib.error.HTTPError as e:
-                last_err = f"HTTP {e.code} from {model}"
+                detail = ""
+                try:
+                    detail = e.read().decode("utf-8", "replace")[:300]
+                except Exception:
+                    pass
+                last_err = f"HTTP {e.code} from {prov_name}/{model} {detail}".strip()
                 print(last_err, file=sys.stderr)
-                if e.code not in (400, 404):
-                    raise SystemExit(f"Groq request failed: {last_err}") from e
+                if e.code not in (400, 403, 404, 410):
+                    raise SystemExit(f"{prov_name} request failed: {last_err}") from e
+                if e.code == 403 and prov_name == "opencode":
+                    print("hint: OpenCode free-tier models return 403 outside the OpenCode app; "
+                          "pick a paid model (default deepseek-v4.1-flash) or a Go subscription.", file=sys.stderr)
             except urllib.error.URLError as e:
-                raise SystemExit(f"cannot reach Groq API: {e}") from e
+                raise SystemExit(f"cannot reach {prov_name} API: {e}") from e
         if raw is None:
-            raise SystemExit(f"no Groq model answered: {last_err}")
+            raise SystemExit(f"no {prov_name} model answered: {last_err}")
         try:
-            ep = normalize(json.loads(raw))
+            ep = normalize(extract_json(raw))
         except json.JSONDecodeError as e:
             errs = [f"not valid JSON: {e}"]
             ep = None
@@ -165,7 +206,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--idea", default="", help="one-line story idea (auto mode)")
     ap.add_argument("--item", default="auto", choices=["auto", "boots", "scarf"])
-    ap.add_argument("--model", default=os.environ.get("GROQ_MODEL", ""))
+    ap.add_argument("--provider", default="auto", choices=["auto", "opencode", "groq"])
+    ap.add_argument("--model", default=os.environ.get("LLM_MODEL", ""))
     ap.add_argument("--out", default="episode.json")
     ap.add_argument("--from-file", default="", help="validate an existing draft JSON instead of calling Groq")
     a = ap.parse_args()
@@ -181,7 +223,7 @@ def main():
     else:
         if not a.idea.strip():
             raise SystemExit("--idea is required (or use --from-file)")
-        ep = write_episode(a.idea.strip(), a.item, a.model)
+        ep = write_episode(a.idea.strip(), a.item, a.model, a.provider)
     json.dump(ep, open(a.out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     print(f"wrote {a.out}: item={ep['item']} title={ep['title_main']!r}")
     for i, ln in enumerate(ep["lines"]):

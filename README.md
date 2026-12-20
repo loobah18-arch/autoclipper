@@ -28,12 +28,14 @@ Narrated, scored, captioned and graded in the pipeline: Three.js scene → headl
 
 ## Make a new episode automatically (auto mode)
 
-One-time: add your Groq API key once — repo **Settings → Secrets and variables → Actions → New repository secret** → name `GROQ_API_KEY`, value your key from https://console.groq.com (free tier is enough; it only writes ~1k tokens per episode).
+One-time: add ONE writer key as a repo secret (**Settings → Secrets and variables → Actions → New repository secret**), your choice:
+- **OpenCode** (`OPENCODE_API_KEY`): create the key at opencode.ai/console — for the GitHub Actions form use repository `loobah18-arch/esha`, branch `main`, **Models only** permission, and leave Allowed IP addresses **blank** (GitHub runner IPs change every run). ⚠️ OpenCode free-tier models only work inside the OpenCode app (HTTP 403 from scripts); from GitHub use a cheap paid model (default `deepseek-v4.1-flash`, a fraction of a cent per episode) or a Go plan.
+- **Groq** (`GROQ_API_KEY`): free key from console.groq.com — enough, since an episode is ~1k tokens.
 
 Then: Actions → **Render In This Town Never Blink** → Run workflow → `mode` = **auto**, type your idea ("the statue steals her scarf to stay warm"), pick an item (auto/boots/scarf), Run.
 
 What happens, with no human in the loop:
-1. `tools/make_episode.py` asks Groq (default `llama-3.3-70b-versatile`) for a 13-line script in the same town/statue world. Hard validation rejects over-long lines, wrong items, missing twist; one automatic repair retry happens before giving up.
+1. `tools/make_episode.py` asks your configured writer (OpenCode `deepseek-v4.1-flash` first, else Groq `llama-3.3-70b-versatile`) for a 13-line script in the same town/statue world. Hard validation rejects over-long lines, wrong items, missing twist; one automatic repair retry happens before giving up.
 2. `tools/build_timeline.py` lays the words onto the **proven shot timings** (only words change between episodes — pacing and cameras cannot drift), and generates `src/episode.js`.
 3. The normal pipeline takes over: stills gate → Kokoro voice + score → 6 render shards → stitch → loudness/grain. The `esha-30s` artifact includes `episode.json` so every film carries its own script.
 
