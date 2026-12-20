@@ -394,7 +394,7 @@ def narrate(lines, out_path):
 # ------------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--timeline", default="src/timeline.js")
+    ap.add_argument("--timeline", default="src/episode.js")
     ap.add_argument("--out", default="audio.wav")
     ap.add_argument("--no-voice", action="store_true", help="score + SFX only (no Kokoro needed)")
     ap.add_argument("--voice-report", default="narration.json")

@@ -26,15 +26,31 @@ Narrated, scored, captioned and graded in the pipeline: Three.js scene → headl
 - **Overlays**: title card, captions (white serif with black outline + gold CAPS), `HEY!`, end card and flash are HTML/CSS on top of the canvas, using the bundled Playfair Display fonts (`assets/`, SIL OFL).
 - **Soundtrack** (`tools/make_audio.py`): parses `NARRATION` from `src/timeline.js`, voices each line with Kokoro, fits each line inside its slot, then adds an original synthesized score (indigo pads, music-box bells, heartbeat build, pizzicato relief, driving bass ostinato, running steps) and hits synced to the cuts (blink boom at 14.9 s, reveal at 21.0 s, `HEY!` at 26.9 s, finale at 27.9 s). `--no-voice` builds the score/SFX alone with numpy for local checks.
 
+## Make a new episode automatically (auto mode)
+
+One-time: add your Groq API key once — repo **Settings → Secrets and variables → Actions → New repository secret** → name `GROQ_API_KEY`, value your key from https://console.groq.com (free tier is enough; it only writes ~1k tokens per episode).
+
+Then: Actions → **Render In This Town Never Blink** → Run workflow → `mode` = **auto**, type your idea ("the statue steals her scarf to stay warm"), pick an item (auto/boots/scarf), Run.
+
+What happens, with no human in the loop:
+1. `tools/make_episode.py` asks Groq (default `llama-3.3-70b-versatile`) for a 13-line script in the same town/statue world. Hard validation rejects over-long lines, wrong items, missing twist; one automatic repair retry happens before giving up.
+2. `tools/build_timeline.py` lays the words onto the **proven shot timings** (only words change between episodes — pacing and cameras cannot drift), and generates `src/episode.js`.
+3. The normal pipeline takes over: stills gate → Kokoro voice + score → 6 render shards → stitch → loudness/grain. The `esha-30s` artifact includes `episode.json` so every film carries its own script.
+
+Quality rules baked in: same shots, same rigs, same −14 LUFS grade every episode. The writer may only steal the red boots or the yellow scarf (both staged and verified); a glowing phone prop exists for hand-written `episode.json` files but is not auto-chosen because it reads weakly in Mika's hand.
+
+Prefer chat? Just tell the agent your one-line idea in chat — it dispatches the same `auto` run for you.
+
 ## Run it in GitHub Actions
 
 Actions → **Render In This Town Never Blink** → Run workflow → choose `mode`:
 
 | Mode | What it does | Artifact |
 |---|---|---|
-| `stills` (default, also runs on push) | 24 check stills + contact sheet | `check-stills` |
+| `auto` | Groq writes a new episode from your idea → stills + soundtrack → 6 shards × 150 frames → concat + audio + grade | `esha-30s` (film + `episode.json` + `narration.json`) |
+| `stills` (default, also runs on push) | 24 check stills + contact sheet (committed `episode.json`) | `check-stills` |
 | `test` | stills + soundtrack + first 5 s rendered as a clip with audio | `esha-test-5s` |
-| `full` | stills + soundtrack → 6 parallel shards × 150 frames → concat + audio + grade | `esha-30s` (`out_final.mp4`, `contact.jpg`, `stats.txt`, `narration.json`) |
+| `full` | stills + soundtrack → 6 parallel shards × 150 frames → concat + audio + grade (committed episode) | `esha-30s` (`out_final.mp4`, `contact.jpg`, `stats.txt`, `narration.json`) |
 
 `full` takes roughly 10–20 minutes on free runners. The `stills` job gates the other jobs: if a frame fails to render, nothing heavy runs.
 
@@ -56,6 +72,7 @@ Local notes:
 ## Layout
 
 ```
+episode.json               this episode's story words (title, item, 13 lines) — the only file that changes per episode
 index.html                 canvas + overlay elements + import map
 src/main.js                renderer, per-time state application, overlays, __setTime
 src/timeline.js            shots, cameras, captions, narration, character state
@@ -64,6 +81,8 @@ src/mika.js  src/statue.js blocky rigs, poses, faces, boots, sack
 src/tex.js                 procedural canvas textures + sprite helpers
 src/style.css              title/caption/end-card/HEY! styling
 capture.mjs                stills or frame-range capture via local HTTP + puppeteer
+tools/make_episode.py      Groq story writer + hard validation -> episode.json (--from-file for offline drafts)
+tools/build_timeline.py    episode.json -> src/episode.js (captions/narration on fixed proven timings)
 tools/make_audio.py        Kokoro narration + numpy score/SFX -> audio.wav
 tools/ci-setup.sh          CI apt libs + npm ci
 .github/workflows/render.yml  stills / voice / testclip / render matrix / stitch

@@ -5,6 +5,7 @@ import { buildMika } from './mika.js';
 import { buildStatue } from './statue.js';
 import { makeGlow, makeShadowBlob } from './tex.js';
 import { DURATION, CAPTIONS, sampleCamera, sampleState } from './timeline.js';
+import { EPISODE } from './episode.js';
 
 const W = 1080, H = 1920, FPS = 30;
 
@@ -41,16 +42,22 @@ const el = {
   hey: document.getElementById('hey'),
 };
 
+const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const titleMain = esc(EPISODE.title_main).replace(/\s+(\S+)$/, '<br>$1');
 el.title.innerHTML = `
-  <div class="tc-kicker">In This Town</div>
-  <div class="tc-main">Never<br>Blink</div>
+  <div class="tc-kicker">${esc(EPISODE.title_kicker)}</div>
+  <div class="tc-main">${titleMain}</div>
   <div class="tc-rule"></div>
-  <div class="tc-sub">a cautionary tale</div>`;
+  <div class="tc-sub">${esc(EPISODE.title_sub)}</div>`;
 
+const endTxt = esc(EPISODE.end_main);
+const endMain = endTxt.includes('… ')
+  ? endTxt.replace('… ', '…<br><em>') + '</em>'
+  : esc(EPISODE.end_main).replace(/\s+(\S+)$/, '<br><em>$1</em>');
 el.end.innerHTML = `
-  <div class="ec-main">Every night…<br><em>new shoes.</em></div>
-  <div class="ec-title">IN THIS TOWN · NEVER BLINK</div>`;
-el.hey.textContent = 'HEY!';
+  <div class="ec-main">${endMain}</div>
+  <div class="ec-title">${esc(EPISODE.end_sub)}</div>`;
+el.hey.textContent = EPISODE.hey;
 
 let capIndex = -2;
 const capEl = document.createElement('div');
@@ -114,7 +121,8 @@ function applyState(t, st) {
     statue.group.position.set(s.pos[0], s.pos[1], s.pos[2]);
     statue.group.rotation.set(0, s.rotY, 0);
     statue.group.scale.setScalar(s.scale);
-    statue.setBoots(s.boots);
+    statue.setBoots(s.item === 'boots' ? s.wearing : false);
+    statue.setItemProp(s.item, s.wearing);
     statue.setSack(s.sack);
     statue.setPose(s.pose, t, s.tau);
     statue.setEyes(s.eyes, t);
@@ -128,6 +136,8 @@ function applyState(t, st) {
     mika.group.position.set(m.pos[0], m.pos[1], m.pos[2]);
     mika.group.rotation.set(0, m.rotY, 0);
     mika.setBoots(m.boots);
+    mika.setScarf(m.item === 'scarf' ? m.hasItem : true);
+    mika.setPhone(m.item === 'phone' ? m.hasItem : false);
     mika.setPose(m.pose, t, m.tau);
     mika.setFace(m.face);
   }

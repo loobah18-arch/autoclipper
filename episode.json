@@ -1,0 +1,25 @@
+{
+  "title_kicker": "In This Town",
+  "title_main": "Never Blink",
+  "title_sub": "a cautionary tale",
+  "item": "boots",
+  "item_word": "sneakers",
+  "hey": "HEY!",
+  "end_main": "Every night… new shoes.",
+  "end_sub": "IN THIS TOWN · NEVER BLINK",
+  "lines": [
+    { "text": "In this town, nobody blinks after dark.", "caption": ["In this town, nobody", "blinks after dark."], "emphasis": "blinks" },
+    { "text": "Because the statue moves whenever you do.", "caption": ["Because the statue", "moves whenever you do."], "emphasis": "moves" },
+    { "text": "Mika didn't believe it.", "caption": ["Mika didn't", "believe it."], "emphasis": "" },
+    { "text": "So she stared it down.", "caption": ["So she stared", "it down."], "emphasis": "stared" },
+    { "text": "One minute... two... three.", "caption": ["One minute…", "two… three."], "emphasis": "three." },
+    { "text": "The statue's eyes went gold.", "caption": ["The statue's eyes", "went gold."], "emphasis": "gold." },
+    { "text": "Then it was gone.", "caption": ["Then it was", "gone."], "emphasis": "gone." },
+    { "text": "Mika laughed. Coward.", "caption": ["Mika laughed.", "“Coward.”"], "emphasis": "Coward." },
+    { "text": "Then she looked down.", "caption": ["Then she looked", "down."], "emphasis": "down." },
+    { "text": "And then up.", "caption": ["And then", "up."], "emphasis": "up." },
+    { "text": "It never wanted her soul.", "caption": ["It never wanted", "her soul."], "emphasis": "soul." },
+    { "text": "It wanted her sneakers.", "caption": ["It wanted her", "sneakers."], "emphasis": "sneakers." },
+    { "text": "Every night... new shoes.", "caption": [], "emphasis": "" }
+  ]
+}

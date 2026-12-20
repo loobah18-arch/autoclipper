@@ -1,5 +1,8 @@
 // The whole 30-second film as a pure function of time: camera, characters, captions, flashes.
 import * as THREE from 'three';
+import { CAPTIONS, NARRATION, EPISODE } from './episode.js';
+
+export { CAPTIONS, NARRATION };
 
 export const DURATION = 30.0;
 export const MIKA_POS = [0, 0, 5.2];
@@ -37,27 +40,30 @@ const SHOTS = [
   { id: 'endcard', t0: 27.8, t1: 30.0, from: [0, 4.6, 10.4], to: [0, 4.75, 10.0], look: [0, 12.4, -16.5], fov: 37, ease: 'inout' },
 ];
 
-export const CAPTIONS = [
-  { t0: 2.35, t1: 4.55, html: 'In this town, nobody<br><span class="em">blinks</span> after dark.' },
-  { t0: 4.75, t1: 6.6, html: 'Because the statue<br><span class="em">moves</span> whenever you do.' },
-  { t0: 6.85, t1: 8.25, html: 'Mika didn\u2019t<br>believe it.' },
-  { t0: 8.45, t1: 9.85, html: 'So she <span class="em">stared</span><br>it down.' },
-  { t0: 10.1, t1: 13.15, html: 'One minute\u2026<br>two\u2026 <span class="em">three.</span>' },
-  { t0: 13.4, t1: 14.8, html: 'The statue\u2019s eyes<br>went <span class="em">gold.</span>' },
-  { t0: 15.75, t1: 17.35, html: 'Then it was<br><span class="em">gone.</span>' },
-  { t0: 17.55, t1: 19.4, html: 'Mika laughed.<br>\u201c<span class="em">Coward.</span>\u201d' },
-  { t0: 19.5, t1: 21.0, html: 'Then she looked<br><span class="em">down.</span>' },
-  { t0: 21.15, t1: 22.65, html: 'And then<br><span class="em">up.</span>' },
-  { t0: 22.85, t1: 25.3, html: 'It never wanted<br>her <span class="em">soul.</span>' },
-  { t0: 25.55, t1: 26.78, html: 'It wanted her<br><span class="em">sneakers.</span>' },
-];
 
 const ROOF_Y = 10.7;
 const ROOF_Z = -16.5;
 const ROOF_SCALE = 0.85;
 
+// Per-item reframing for the two shots that star the stolen item.
+const ITEM_CAMS = {
+  scarf: {
+    socks: { from: [0.55, 1.95, 8.15], to: [0.4, 1.9, 7.8], look: [0, 1.68, 5.2], fov: 36 },
+    gateBoots: { from: [1.6, 9.8, 3.6], to: [1.9, 10.0, 3.1], look: [5.85, 10.8, -2.3], fov: 32, lookTo: [5.85, 10.85, -2.3] },
+  },
+  phone: {
+    socks: { from: [0.5, 1.45, 8.3], to: [0.4, 1.4, 8.0], look: [0.1, 1.12, 5.2], fov: 38 },
+    gateBoots: { from: [0.6, 9.4, 3.8], to: [0.9, 9.6, 3.3], look: [5.45, 10.05, -2.1], fov: 34, lookTo: [5.45, 10.1, -2.1] },
+  },
+};
+
 export function shotAt(t) {
-  for (const s of SHOTS) if (t >= s.t0 && t < s.t1) return s;
+  for (const s of SHOTS) {
+    if (t >= s.t0 && t < s.t1) {
+      const o = ITEM_CAMS[EPISODE.item] && ITEM_CAMS[EPISODE.item][s.id];
+      return o ? { ...s, ...o } : s;
+    }
+  }
   return SHOTS[SHOTS.length - 1];
 }
 
@@ -110,6 +116,7 @@ export function sampleState(t) {
   const statue = {
     mode: 'hidden', pose: 'stand', tau: 0, eyes: 0.2,
     pos: [0, 0.95, 0], rotY: 0, scale: 1, boots: false, sack: false,
+    item: EPISODE.item, wearing: false,
   };
   if (t < 14.9) {
     statue.mode = 'pedestal';
@@ -135,7 +142,7 @@ export function sampleState(t) {
     statue.pos = [6.2, 6.85, -2.4];
     statue.rotY = GATE_YAW;
     statue.scale = 1;
-    statue.boots = true;
+    statue.wearing = true;
     if (t < 22.7) {
       statue.pose = 'sit'; statue.tau = t - 21.0; statue.eyes = 0.85 + 0.1 * Math.sin(t * 2.3);
     } else {
@@ -171,6 +178,7 @@ export function sampleState(t) {
   const mika = {
     pos: MIKA_POS, rotY: Math.PI, pose: 'idle', face: 'determined',
     tau: t - s.t0, boots: true, visible: true,
+    item: EPISODE.item, hasItem: true,
   };
   if (t >= 15.65) {
     mika.rotY = Math.PI * (1 - easeOut(clamp01((t - 15.65) / 0.24)));
@@ -190,17 +198,17 @@ export function sampleState(t) {
     if (t < 17.75) { mika.pose = 'crossed'; mika.face = 'smug'; }
     else { mika.pose = 'laugh'; mika.face = 'laugh'; mika.tau = t - 17.75; }
   } else if (id === 'socks') {
-    mika.pose = 'lookDown'; mika.face = 'shock'; mika.boots = false;
+    mika.pose = 'lookDown'; mika.face = 'shock'; mika.hasItem = false;
   } else if (id === 'gateReveal') {
-    mika.pose = 'shock'; mika.face = 'shock'; mika.boots = false;
+    mika.pose = 'shock'; mika.face = 'shock'; mika.hasItem = false;
   } else if (id === 'gateFace' || id === 'gateBoots') {
-    mika.pose = 'shock'; mika.face = 'shock'; mika.boots = false; mika.visible = false;
+    mika.pose = 'shock'; mika.face = 'shock'; mika.hasItem = false; mika.visible = false;
   } else if (id === 'roofRun') {
-    mika.pose = 'shock'; mika.face = 'shock'; mika.boots = false; mika.visible = false;
+    mika.pose = 'shock'; mika.face = 'shock'; mika.hasItem = false; mika.visible = false;
   } else if (id === 'hey') {
-    mika.pose = 'point'; mika.face = 'angry'; mika.boots = false;
+    mika.pose = 'point'; mika.face = 'angry'; mika.hasItem = false;
   } else if (id === 'endcard') {
-    mika.pose = 'shock'; mika.face = 'shock'; mika.boots = false; mika.visible = false;
+    mika.pose = 'shock'; mika.face = 'shock'; mika.hasItem = false; mika.visible = false;
   }
 
   // ---- overlays -----------------------------------------------------------
@@ -224,6 +232,8 @@ export function sampleState(t) {
     flash = { color: '#02030a', opacity: 0.9 };
   }
 
+  mika.boots = EPISODE.item === 'boots' ? mika.hasItem : true;
+
   return {
     shot: id,
     chain: t >= 15.05 && t < 22.0,
@@ -234,18 +244,3 @@ export function sampleState(t) {
   };
 }
 
-export const NARRATION = [
-  { start: 2.35, text: 'In this town, nobody blinks after dark.' },
-  { start: 4.75, text: 'Because the statue moves whenever you do.' },
-  { start: 6.85, text: "Mika didn't believe it." },
-  { start: 8.45, text: 'So she stared it down.' },
-  { start: 10.1, text: 'One minute... two... three.' },
-  { start: 13.4, text: "The statue's eyes went gold." },
-  { start: 15.75, text: 'Then it was gone.' },
-  { start: 17.55, text: 'Mika laughed. Coward.' },
-  { start: 19.5, text: 'Then she looked down.' },
-  { start: 21.15, text: 'And then up.' },
-  { start: 22.85, text: 'It never wanted her soul.' },
-  { start: 25.55, text: 'It wanted her sneakers.' },
-  { start: 27.95, text: 'Every night... new shoes.' },
-];

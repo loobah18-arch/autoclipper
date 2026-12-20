@@ -13,3 +13,4 @@ ln.log
 ln.env
 concat.txt
 part_*.mp4
+__pycache__/

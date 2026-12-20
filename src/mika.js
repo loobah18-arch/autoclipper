@@ -133,6 +133,26 @@ export function buildMika(G) {
   const armR = makeArm(1);
   const armL = makeArm(-1);
 
+  // glowing phone in her right hand (the stolen item in phone episodes)
+  const phone = new THREE.Group();
+  const phoneBody = rbox(0.37, 0.63, 0.08, 0.03, new THREE.MeshStandardMaterial({ color: 0x14161f, roughness: 0.35, metalness: 0.4 }));
+  phone.add(phoneBody);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.54),
+    new THREE.MeshBasicMaterial({ color: 0xaee9ff, toneMapped: false }));
+  screen.position.z = 0.045;
+  phone.add(screen);
+  const phoneGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: G.glow, color: 0x7fd8ff, blending: THREE.AdditiveBlending,
+    depthWrite: false, transparent: true, opacity: 0.75,
+  }));
+  phoneGlow.position.z = 0.14;
+  phoneGlow.scale.set(1.25, 1.65, 1);
+  phone.add(phoneGlow);
+  phone.position.set(0.04, -0.6, 0.3);
+  phone.rotation.x = -0.45;
+  phone.visible = false;
+  armR.fore.add(phone);
+
   // ---- head ---------------------------------------------------------------
   const head = new THREE.Group();
   head.position.set(0, 2.26, 0);
@@ -251,6 +271,8 @@ export function buildMika(G) {
       faceMat.needsUpdate = true;
     },
     setBoots(show) { boots.visible = show; },
+    setScarf(show) { scarf.visible = show; scarfTail.visible = show; },
+    setPhone(show) { phone.visible = show; },
     setPose(name, t, tau, faceOverride) {
       const p = (POSES[name] || POSES.idle)(t, tau);
       const base = { ...BASE, ...p };

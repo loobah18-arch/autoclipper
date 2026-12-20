@@ -116,6 +116,38 @@ export function buildStatue(G) {
   coreGlow.scale.set(2.4, 2.0, 1);
   torso.add(coreGlow);
 
+  // stolen-item props (scarf / phone episodes; boots ride on the legs instead)
+  const scarfProp = new THREE.Group();
+  const scarfMatS = new THREE.MeshStandardMaterial({ color: 0xf5b62a, roughness: 0.8, emissive: 0x3a2600, emissiveIntensity: 0.35 });
+  const scarfWrap = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.18, 10, 24), scarfMatS);
+  scarfWrap.rotation.x = Math.PI / 2;
+  scarfWrap.position.set(0, 1.94, 0.02);
+  scarfProp.add(scarfWrap);
+  const scarfTailS = rbox(0.46, 1.15, 0.2, 0.09, scarfMatS);
+  scarfTailS.position.set(0.38, 1.28, 0.74);
+  scarfTailS.rotation.z = 0.1;
+  scarfProp.add(scarfTailS);
+  scarfProp.visible = false;
+  torso.add(scarfProp);
+  const phoneProp = new THREE.Group();
+  const phoneFrame = rbox(0.62, 0.98, 0.1, 0.05, new THREE.MeshStandardMaterial({ color: 0x14161f, roughness: 0.35, metalness: 0.4 }));
+  phoneProp.add(phoneFrame);
+  const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.84),
+    new THREE.MeshBasicMaterial({ color: 0xaee9ff, toneMapped: false }));
+  phoneScreen.position.z = 0.06;
+  phoneProp.add(phoneScreen);
+  const phoneGlowS = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: G.glow, color: 0x7fd8ff, blending: THREE.AdditiveBlending,
+    depthWrite: false, transparent: true, opacity: 0.7,
+  }));
+  phoneGlowS.position.set(0, 0, 0.3);
+  phoneGlowS.scale.set(2.1, 2.9, 1);
+  phoneProp.add(phoneGlowS);
+  phoneProp.position.set(0, 1.05, 0.8);
+  phoneProp.rotation.x = -0.12;
+  phoneProp.visible = false;
+  torso.add(phoneProp);
+
   // mossy shoulder patches
   const mossDefs = [
     [-1.28, 1.98, 0.1, 0.6, 0.16, 0.72],
@@ -301,6 +333,10 @@ export function buildStatue(G) {
     group,
     parts: { head, torso, armR, armL, legR, legL, finger, eyes, eyeGlows, crackMat, eyeMat, sack, shadow, rig },
     setBoots(show) { legR.boots.visible = show; legL.boots.visible = show; },
+    setItemProp(name, show) {
+      scarfProp.visible = show && name === 'scarf';
+      phoneProp.visible = show && name === 'phone';
+    },
     setSack(show) { sack.visible = show; },
     setShadow(show) { shadow.visible = show; },
     setPose(name, t, tau = 0) {

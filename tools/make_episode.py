@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Story writer for automated episodes: idea -> episode.json (via Groq), validated hard.
+
+The film's shots/timings are fixed (see tools/build_timeline.py); the LLM only writes
+new words for the same 13 beats, in the same town, with a stolen-item twist
+(red boots or yellow scarf). Validation rejects anything that overruns its
+narration slot, so a bad script can never reach the renderer.
+
+Usage (CI, secret set):
+  GROQ_API_KEY=... python3 tools/make_episode.py --idea "the statue steals umbrellas" --out episode.json
+Offline / chat mode (a human or another model already wrote the JSON):
+  python3 tools/make_episode.py --from-file draft.json --out episode.json
+"""
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_timeline as bt  # noqa: E402
+
+API_URL = "https://api.groq.com/openai/v1/chat/completions"
+MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"]
+AUTO_ITEMS = ("boots", "scarf")  # phone reads poorly in-her-hand; manual episodes only
+
+# beat: (purpose, max words)
+BEATS = [
+    ("state the town's rule about the statue at night", 9),
+    ("because the statue moves whenever you do (the rule's reason)", 8),
+    ("Mika didn't believe it", 6),
+    ("so she stared/faced it down", 6),
+    ("counting one... two... three (keep a count to three)", 7),
+    ("the statue's eyes went gold (or flared/ lit up)", 7),
+    ("then it was gone", 5),
+    ("Mika laughed and called it a coward (two short sentences)", 5),
+    ("then she looked down", 5),
+    ("and then up", 4),
+    ("it never wanted her soul (or heart/money/fame)", 6),
+    ("it wanted her <stolen item> (MUST contain item_word)", 6),
+    ("final line for the end card, echoes the item (MUST contain item_word or its plural)", 6),
+]
+
+SYSTEM = """You write scripts for a 30-second vertical 3D cartoon called "In This Town".
+Setting: a small night-time town square. Mika, a blocky girl in a teal rain jacket,
+yellow scarf and red boots, faces a giant mossy stone statue with glowing gold eyes.
+House rules that NEVER change:
+- The statue moves whenever nobody looks at it. Staring freezes it.
+- Twist: the statue doesn't want souls. It steals one small personal item.
+Output ONLY JSON with this exact shape:
+{
+  "title_kicker": "In This Town",
+  "title_main": "<2-3 words, e.g. Never Blink>",
+  "title_sub": "<short italic tagline>",
+  "item": "boots" or "scarf",
+  "item_word": "<the word used for the item in line 12, e.g. sneakers / scarf>",
+  "hey": "HEY!",
+  "end_main": "<end card line, contains an ellipsis …>",
+  "end_sub": "<uppercase title line>",
+  "lines": [ {"text": "...", "caption": ["<line part 1>", "<line part 2>"], "emphasis": "<one word/phrase from the caption to color gold, or empty>"} x13 ]
+}
+Lines must be short, plain spoken English, in order, one per beat. Captions are the
+same words broken into 2 short lines (last line: caption []). Keep each line within
+its word limit. Do not add extra keys, explanations, or markdown."""
+
+
+def validate_episode(ep, item_arg="auto"):
+    errs = list(bt.validate(ep))
+    if ep.get("item") not in AUTO_ITEMS:
+        errs.append(f"item must be one of {AUTO_ITEMS} for automated episodes, got {ep.get('item')!r}")
+    if item_arg != "auto" and ep.get("item") != item_arg:
+        errs.append(f"item must be {item_arg!r} (requested), got {ep.get('item')!r}")
+    lines = ep.get("lines") or []
+    if len(lines) == 13:
+        for i, (purpose, maxw) in enumerate(BEATS):
+            text = (lines[i].get("text") or "").strip()
+            words = len(text.split())
+            if words > maxw:
+                errs.append(f"line {i + 1} ({purpose}): {words} words > max {maxw}: {text!r}")
+            em = (lines[i].get("emphasis") or "").strip()
+            cap = " ".join(lines[i].get("caption") or [])
+            if em and em not in cap and em not in text:
+                errs.append(f"line {i + 1}: emphasis {em!r} not found in caption/text")
+        if "three" not in lines[4].get("text", "").lower() and "3" not in lines[4].get("text", ""):
+            errs.append("line 5 must count to three")
+    return errs
+
+
+def normalize(ep):
+    keys = ("title_kicker", "title_main", "title_sub", "item", "item_word", "hey", "end_main", "end_sub")
+    out = {k: str(ep.get(k, "")).strip() for k in keys}
+    out["lines"] = []
+    for ln in ep.get("lines", []):
+        out["lines"].append({
+            "text": str(ln.get("text", "")).strip(),
+            "caption": [str(c).strip() for c in (ln.get("caption") or [])][:2],
+            "emphasis": str(ln.get("emphasis", "")).strip(),
+        })
+    return out
+
+
+def groq_chat(messages, model, timeout=90):
+    body = json.dumps({
+        "model": model, "messages": messages, "temperature": 0.75,
+        "max_tokens": 1600, "response_format": {"type": "json_object"},
+    }).encode()
+    req = urllib.request.Request(API_URL, data=body, headers={
+        "Authorization": f"Bearer {os.environ['GROQ_API_KEY']}",
+        "Content-Type": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read())
+    return data["choices"][0]["message"]["content"]
+
+
+def write_episode(idea, item_arg, model_arg):
+    if not os.environ.get("GROQ_API_KEY"):
+        raise SystemExit("GROQ_API_KEY is not set. Add it as a GitHub Actions secret "
+                         "(Settings > Secrets and variables > Actions) or use --from-file.")
+    models = [model_arg] + [m for m in MODELS if m != model_arg] if model_arg else list(MODELS)
+    item_rule = (f'The stolen item MUST be "{item_arg}".' if item_arg != "auto"
+                 else 'Choose the stolen item: "boots" (red boots / sneakers) or "scarf" (yellow scarf).')
+    user = (f"IDEA: {idea}\n{item_rule}\nWrite the 13 lines for these beats:\n"
+            + "\n".join(f"{i + 1}. {p} (max {w} words)" for i, (p, w) in enumerate(BEATS)))
+    messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
+    last_err = None
+    for attempt in range(2):
+        raw = None
+        for model in models:
+            try:
+                raw = groq_chat(messages, model)
+                print(f"groq model {model} ok (attempt {attempt + 1})")
+                break
+            except urllib.error.HTTPError as e:
+                last_err = f"HTTP {e.code} from {model}"
+                print(last_err, file=sys.stderr)
+                if e.code not in (400, 404):
+                    raise SystemExit(f"Groq request failed: {last_err}") from e
+            except urllib.error.URLError as e:
+                raise SystemExit(f"cannot reach Groq API: {e}") from e
+        if raw is None:
+            raise SystemExit(f"no Groq model answered: {last_err}")
+        try:
+            ep = normalize(json.loads(raw))
+        except json.JSONDecodeError as e:
+            errs = [f"not valid JSON: {e}"]
+            ep = None
+        else:
+            errs = validate_episode(ep, item_arg)
+        if not errs:
+            return ep
+        print("script rejected:", file=sys.stderr)
+        for e in errs:
+            print(" -", e, file=sys.stderr)
+        # one repair retry with the errors fed back
+        messages.append({"role": "assistant", "content": raw})
+        messages.append({"role": "user", "content":
+                         "Fix these problems and output the corrected full JSON only:\n"
+                         + "\n".join(f"- {e}" for e in errs)})
+    raise SystemExit("script failed validation twice; not writing episode.json")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--idea", default="", help="one-line story idea (auto mode)")
+    ap.add_argument("--item", default="auto", choices=["auto", "boots", "scarf"])
+    ap.add_argument("--model", default=os.environ.get("GROQ_MODEL", ""))
+    ap.add_argument("--out", default="episode.json")
+    ap.add_argument("--from-file", default="", help="validate an existing draft JSON instead of calling Groq")
+    a = ap.parse_args()
+
+    if a.from_file:
+        ep = normalize(json.load(open(a.from_file, encoding="utf-8")))
+        errs = validate_episode(ep, a.item)
+        if errs:
+            print("draft rejected:", file=sys.stderr)
+            for e in errs:
+                print(" -", e, file=sys.stderr)
+            raise SystemExit(1)
+    else:
+        if not a.idea.strip():
+            raise SystemExit("--idea is required (or use --from-file)")
+        ep = write_episode(a.idea.strip(), a.item, a.model)
+    json.dump(ep, open(a.out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+    print(f"wrote {a.out}: item={ep['item']} title={ep['title_main']!r}")
+    for i, ln in enumerate(ep["lines"]):
+        print(f"  {i + 1:2d}. {ln['text']}")
+
+
+if __name__ == "__main__":
+    main()
