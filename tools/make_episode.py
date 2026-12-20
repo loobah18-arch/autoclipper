@@ -134,6 +134,9 @@ def llm_chat(cfg, messages, model, timeout=90):
     req = urllib.request.Request(cfg["url"], data=json.dumps(payload).encode(), headers={
         "Authorization": f"Bearer {os.environ[cfg['env']]}",
         "Content-Type": "application/json",
+        "Accept": "application/json",
+        # python-urllib's default UA trips Cloudflare bot rules (HTTP 403, error 1010)
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
     })
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read())
