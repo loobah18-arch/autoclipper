@@ -77,9 +77,13 @@ jobs:
           python3 - <<'PY'
           import json
           ep = json.load(open('episode.json'))
-          print('item:', ep['item'], '| title:', ep['title_main'])
+          if ep.get('version') == 2:
+              print('world:', ep['world'], '| cast:', [c['id'] for c in ep['cast']], '| title:', ep['title_main'])
+          else:
+              print('item:', ep.get('item'), '| title:', ep['title_main'])
           for i, l in enumerate(ep['lines']):
-              print(f"{i + 1:2d}. {l['text']}")
+              who = l.get('speaker', '')
+              print(f"{i + 1:2d}. [{who}] {l['text']}" if who else f"{i + 1:2d}. {l['text']}")
           PY
           python3 tools/build_timeline.py --episode episode.json --out src/episode.js
       - uses: actions/upload-artifact@v4
