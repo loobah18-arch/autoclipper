@@ -1,4 +1,4 @@
-// esha — "In This Town: Never Blink". Every frame is a pure function of time.
+// autoclipper — "In This Town: Never Blink". Every frame is a pure function of time.
 import * as THREE from 'three';
 import { buildWorld, LAYOUT } from './world.js';
 import { buildMika } from './mika.js';

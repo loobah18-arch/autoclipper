@@ -29,7 +29,7 @@ Narrated, scored, captioned and graded in the pipeline: Three.js scene → headl
 ## Make a new episode automatically (auto mode)
 
 One-time: add ONE writer key as a repo secret (**Settings → Secrets and variables → Actions → New repository secret**), your choice:
-- **OpenCode** (`OPENCODE_API_KEY`): create the key at opencode.ai/console — for the GitHub Actions form use repository `loobah18-arch/esha`, branch `main`, **Models only** permission, and leave Allowed IP addresses **blank** (GitHub runner IPs change every run). ⚠️ OpenCode free-tier models only work inside the OpenCode app (HTTP 403 from scripts); from GitHub use a cheap paid model (default `deepseek-v4.1-flash`, a fraction of a cent per episode) or a Go plan.
+- **OpenCode** (`OPENCODE_API_KEY`): create the key at opencode.ai/console — for the GitHub Actions form use repository `loobah18-arch/autoclipper`, branch `main`, **Models only** permission, and leave Allowed IP addresses **blank** (GitHub runner IPs change every run). ⚠️ OpenCode free-tier models only work inside the OpenCode app (HTTP 403 from scripts); from GitHub use a cheap paid model (default `deepseek-v4.1-flash`, a fraction of a cent per episode) or a Go plan.
 - **Groq** (`GROQ_API_KEY`): free key from console.groq.com — enough, since an episode is ~1k tokens.
 
 Then: Actions → **Render In This Town Never Blink** → Run workflow → `mode` = **auto**, type your idea ("the statue steals her scarf to stay warm"), pick an item (auto/boots/scarf), Run.
@@ -37,7 +37,7 @@ Then: Actions → **Render In This Town Never Blink** → Run workflow → `mode
 What happens, with no human in the loop:
 1. `tools/make_episode.py` asks your configured writer (OpenCode `deepseek-v4.1-flash` first, else Groq `llama-3.3-70b-versatile`) for a 13-line script in the same town/statue world. Hard validation rejects over-long lines, wrong items, missing twist; one automatic repair retry happens before giving up.
 2. `tools/build_timeline.py` lays the words onto the **proven shot timings** (only words change between episodes — pacing and cameras cannot drift), and generates `src/episode.js`.
-3. The normal pipeline takes over: stills gate → Kokoro voice + score → 6 render shards → stitch → loudness/grain. The `esha-30s` artifact includes `episode.json` so every film carries its own script.
+3. The normal pipeline takes over: stills gate → Kokoro voice + score → 6 render shards → stitch → loudness/grain. The `autoclipper-30s` artifact includes `episode.json` so every film carries its own script.
 
 Quality rules baked in: same shots, same rigs, same −14 LUFS grade every episode. The writer may only steal the red boots or the yellow scarf (both staged and verified); a glowing phone prop exists for hand-written `episode.json` files but is not auto-chosen because it reads weakly in Mika's hand.
 
@@ -49,10 +49,10 @@ Actions → **Render In This Town Never Blink** → Run workflow → choose `mod
 
 | Mode | What it does | Artifact |
 |---|---|---|
-| `auto` | Groq writes a new episode from your idea → stills + soundtrack → 6 shards × 150 frames → concat + audio + grade | `esha-30s` (film + `episode.json` + `narration.json`) |
+| `auto` | Groq writes a new episode from your idea → stills + soundtrack → 6 shards × 150 frames → concat + audio + grade | `autoclipper-30s` (film + `episode.json` + `narration.json`) |
 | `stills` (default, also runs on push) | 24 check stills + contact sheet (committed `episode.json`) | `check-stills` |
-| `test` | stills + soundtrack + first 5 s rendered as a clip with audio | `esha-test-5s` |
-| `full` | stills + soundtrack → 6 parallel shards × 150 frames → concat + audio + grade (committed episode) | `esha-30s` (`out_final.mp4`, `contact.jpg`, `stats.txt`, `narration.json`) |
+| `test` | stills + soundtrack + first 5 s rendered as a clip with audio | `autoclipper-test-5s` |
+| `full` | stills + soundtrack → 6 parallel shards × 150 frames → concat + audio + grade (committed episode) | `autoclipper-30s` (`out_final.mp4`, `contact.jpg`, `stats.txt`, `narration.json`) |
 
 `full` takes roughly 10–20 minutes on free runners. The `stills` job gates the other jobs: if a frame fails to render, nothing heavy runs.
 

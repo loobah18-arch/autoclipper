@@ -174,7 +174,7 @@ jobs:
           ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate -of compact test_5s.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: esha-test-5s
+          name: autoclipper-test-5s
           path: |
             test_5s.mp4
             test_sheet.jpg
@@ -277,7 +277,7 @@ jobs:
           ls -lh out_final.mp4 contact.jpg stats.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: esha-30s
+          name: autoclipper-30s
           path: |
             out_final.mp4
             contact.jpg
