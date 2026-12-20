@@ -176,7 +176,7 @@ def write_episode(idea, item_arg, model_arg, provider_arg="auto"):
                     pass
                 last_err = f"HTTP {e.code} from {prov_name}/{model} {detail}".strip()
                 print(last_err, file=sys.stderr)
-                if e.code not in (400, 402, 403, 404, 410):
+                if e.code not in (400, 402, 403, 404, 410, 429):
                     raise SystemExit(f"{prov_name} request failed: {last_err}") from e
                 if e.code == 402 and prov_name == "opencode":
                     print("hint: paid model needs balance (console billing) — trying free models next.", file=sys.stderr)
