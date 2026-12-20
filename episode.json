@@ -1,25 +1,113 @@
 {
   "title_kicker": "In This Town",
-  "title_main": "Never Blink",
+  "title_main": "The Stolen Scarf",
   "title_sub": "a cautionary tale",
-  "item": "boots",
-  "item_word": "sneakers",
+  "item": "scarf",
+  "item_word": "scarf",
   "hey": "HEY!",
-  "end_main": "Every night… new shoes.",
-  "end_sub": "IN THIS TOWN · NEVER BLINK",
+  "end_main": "Every night… colder.",
+  "end_sub": "IN THIS TOWN · THE STOLEN SCARF",
   "lines": [
-    { "text": "In this town, nobody blinks after dark.", "caption": ["In this town, nobody", "blinks after dark."], "emphasis": "blinks" },
-    { "text": "Because the statue moves whenever you do.", "caption": ["Because the statue", "moves whenever you do."], "emphasis": "moves" },
-    { "text": "Mika didn't believe it.", "caption": ["Mika didn't", "believe it."], "emphasis": "" },
-    { "text": "So she stared it down.", "caption": ["So she stared", "it down."], "emphasis": "stared" },
-    { "text": "One minute... two... three.", "caption": ["One minute…", "two… three."], "emphasis": "three." },
-    { "text": "The statue's eyes went gold.", "caption": ["The statue's eyes", "went gold."], "emphasis": "gold." },
-    { "text": "Then it was gone.", "caption": ["Then it was", "gone."], "emphasis": "gone." },
-    { "text": "Mika laughed. Coward.", "caption": ["Mika laughed.", "“Coward.”"], "emphasis": "Coward." },
-    { "text": "Then she looked down.", "caption": ["Then she looked", "down."], "emphasis": "down." },
-    { "text": "And then up.", "caption": ["And then", "up."], "emphasis": "up." },
-    { "text": "It never wanted her soul.", "caption": ["It never wanted", "her soul."], "emphasis": "soul." },
-    { "text": "It wanted her sneakers.", "caption": ["It wanted her", "sneakers."], "emphasis": "sneakers." },
-    { "text": "Every night... new shoes.", "caption": [], "emphasis": "" }
+    {
+      "text": "In this town, nobody stays warm after dark.",
+      "caption": [
+        "In this town, nobody",
+        "stays warm after dark."
+      ],
+      "emphasis": "warm"
+    },
+    {
+      "text": "Because the statue steals whatever keeps you warm.",
+      "caption": [
+        "Because the statue",
+        "steals whatever keeps you warm."
+      ],
+      "emphasis": "steals"
+    },
+    {
+      "text": "Mika didn't believe it.",
+      "caption": [
+        "Mika didn't",
+        "believe it."
+      ],
+      "emphasis": ""
+    },
+    {
+      "text": "So she faced it down.",
+      "caption": [
+        "So she faced",
+        "it down."
+      ],
+      "emphasis": "faced"
+    },
+    {
+      "text": "One minute... two... three.",
+      "caption": [
+        "One minute…",
+        "two… three."
+      ],
+      "emphasis": "three."
+    },
+    {
+      "text": "The statue's eyes went gold.",
+      "caption": [
+        "The statue's eyes",
+        "went gold."
+      ],
+      "emphasis": "gold."
+    },
+    {
+      "text": "Then it was gone.",
+      "caption": [
+        "Then it was",
+        "gone."
+      ],
+      "emphasis": "gone."
+    },
+    {
+      "text": "Mika laughed. Coward.",
+      "caption": [
+        "Mika laughed.",
+        "“Coward.”"
+      ],
+      "emphasis": "Coward."
+    },
+    {
+      "text": "Then she looked down.",
+      "caption": [
+        "Then she looked",
+        "down."
+      ],
+      "emphasis": "down."
+    },
+    {
+      "text": "And then up.",
+      "caption": [
+        "And then",
+        "up."
+      ],
+      "emphasis": "up."
+    },
+    {
+      "text": "It never wanted her soul.",
+      "caption": [
+        "It never wanted",
+        "her soul."
+      ],
+      "emphasis": "soul."
+    },
+    {
+      "text": "It wanted her scarf.",
+      "caption": [
+        "It wanted her",
+        "scarf."
+      ],
+      "emphasis": "scarf."
+    },
+    {
+      "text": "Every night... colder.",
+      "caption": [],
+      "emphasis": ""
+    }
   ]
 }

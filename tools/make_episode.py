@@ -116,13 +116,57 @@ def normalize(ep):
     return out
 
 
+def discover_opencode_models(limit=8):
+    """Live-pick OpenCode chat models: OpenCode renames/retires models often, so ask the catalog.
+
+    Ranking ("best" for short script JSON): chat-completions family + structured output first,
+    then free models (newest first), then cheapest paid. Bounded attempts; failures fall through.
+    """
+    try:
+        req = urllib.request.Request("https://opencode.ai/inference/v1/models", headers={
+            "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+        })
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read())
+    except Exception as e:
+        print(f"model discovery failed ({e}); using static fallback list", file=sys.stderr)
+        return []
+    ranked = []
+    for m in data.get("data", []):
+        if m.get("type") != "chat":
+            continue
+        api = m.get("api") or {}
+        if "chat-completions" not in api:
+            continue
+        caps = m.get("capabilities") or {}
+        price = (((m.get("cost") or {}).get("text") or {}).get("input") or {}).get("price")
+        price = float(price) if isinstance(price, (int, float)) else 999.0
+        structured = bool(caps.get("structured_output"))
+        ranked.append({
+            "id": m["id"], "price": price, "structured": structured,
+            "release": m.get("release_date") or "",
+        })
+    ranked.sort(key=lambda m: (0 if m["structured"] else 1, 0 if m["price"] == 0 else 1,
+                               m["price"] if m["price"] > 0 else 0, [-ord(c) for c in m["release"]]))
+    # newest-first within free tier: sort is stable; approximate by reversing free block order above via release desc
+    return [m["id"] for m in ranked[:limit]]
+
+
 def pick_provider(provider_arg, model_arg):
     order = ["opencode", "groq"] if provider_arg == "auto" else [provider_arg]
     for name in order:
         cfg = PROVIDERS[name]
         if os.environ.get(cfg["env"]):
-            models = ([model_arg] if model_arg else []) + [m for m in cfg["models"] if m != model_arg]
-            return name, cfg, models
+            pool = list(cfg["models"])
+            if name == "opencode":
+                pool = discover_opencode_models() + pool
+            seen, models = set(), []
+            for m in ([model_arg] if model_arg else []) + pool:
+                if m and m not in seen:
+                    seen.add(m)
+                    models.append(m)
+            return name, cfg, models[:10]
     raise SystemExit("no LLM key set: add OPENCODE_API_KEY (oc_sk_... from opencode.ai/console) "
                      "or GROQ_API_KEY as a GitHub Actions secret, or use --from-file.")
 

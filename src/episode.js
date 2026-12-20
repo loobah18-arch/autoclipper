@@ -2,19 +2,19 @@
 // Shot timings/camera templates live in src/timeline.js; this file only carries the words.
 export const EPISODE = {
   "title_kicker": "In This Town",
-  "title_main": "Never Blink",
+  "title_main": "The Stolen Scarf",
   "title_sub": "a cautionary tale",
-  "item": "boots",
-  "item_word": "sneakers",
+  "item": "scarf",
+  "item_word": "scarf",
   "hey": "HEY!",
-  "end_main": "Every night… new shoes.",
-  "end_sub": "IN THIS TOWN · NEVER BLINK"
+  "end_main": "Every night… colder.",
+  "end_sub": "IN THIS TOWN · THE STOLEN SCARF"
 };
 export const NARRATION = [
-  { start: 2.35, text: 'In this town, nobody blinks after dark.' },
-  { start: 4.75, text: 'Because the statue moves whenever you do.' },
+  { start: 2.35, text: 'In this town, nobody stays warm after dark.' },
+  { start: 4.75, text: 'Because the statue steals whatever keeps you warm.' },
   { start: 6.85, text: 'Mika didn\'t believe it.' },
-  { start: 8.45, text: 'So she stared it down.' },
+  { start: 8.45, text: 'So she faced it down.' },
   { start: 10.10, text: 'One minute... two... three.' },
   { start: 13.40, text: 'The statue\'s eyes went gold.' },
   { start: 15.75, text: 'Then it was gone.' },
@@ -22,14 +22,14 @@ export const NARRATION = [
   { start: 19.50, text: 'Then she looked down.' },
   { start: 21.15, text: 'And then up.' },
   { start: 22.85, text: 'It never wanted her soul.' },
-  { start: 25.55, text: 'It wanted her sneakers.' },
-  { start: 27.95, text: 'Every night... new shoes.' },
+  { start: 25.55, text: 'It wanted her scarf.' },
+  { start: 27.95, text: 'Every night... colder.' },
 ];
 export const CAPTIONS = [
-  { t0: 2.35, t1: 4.55, html: 'In this town, nobody<br><span class="em">blinks</span> after dark.' },
-  { t0: 4.75, t1: 6.60, html: 'Because the statue<br><span class="em">moves</span> whenever you do.' },
+  { t0: 2.35, t1: 4.55, html: 'In this town, nobody<br>stays <span class="em">warm</span> after dark.' },
+  { t0: 4.75, t1: 6.60, html: 'Because the statue<br><span class="em">steals</span> whatever keeps you warm.' },
   { t0: 6.85, t1: 8.25, html: 'Mika didn&#x27;t<br>believe it.' },
-  { t0: 8.45, t1: 9.85, html: 'So she <span class="em">stared</span><br>it down.' },
+  { t0: 8.45, t1: 9.85, html: 'So she <span class="em">faced</span><br>it down.' },
   { t0: 10.10, t1: 13.15, html: 'One minute…<br>two… <span class="em">three.</span>' },
   { t0: 13.40, t1: 14.80, html: 'The statue&#x27;s eyes<br>went <span class="em">gold.</span>' },
   { t0: 15.75, t1: 17.35, html: 'Then it was<br><span class="em">gone.</span>' },
@@ -37,5 +37,5 @@ export const CAPTIONS = [
   { t0: 19.50, t1: 21.00, html: 'Then she looked<br><span class="em">down.</span>' },
   { t0: 21.15, t1: 22.65, html: 'And then<br><span class="em">up.</span>' },
   { t0: 22.85, t1: 25.30, html: 'It never wanted<br>her <span class="em">soul.</span>' },
-  { t0: 25.55, t1: 26.78, html: 'It wanted her<br><span class="em">sneakers.</span>' },
+  { t0: 25.55, t1: 26.78, html: 'It wanted her<br><span class="em">scarf.</span>' },
 ];
