@@ -153,6 +153,36 @@ def discover_opencode_models(limit=8):
     return [m["id"] for m in ranked[:limit]]
 
 
+GROQ_PREF = ["gpt-oss-120b", "qwen3.8", "qwen", "gpt-oss", "llama", "allam", "gemma", "mistral", "mixtral"]
+GROQ_SKIP = ("whisper", "orpheus", "guard", "safeguard", "tts", "audio", "embedding", "vision", "moderation")
+
+
+def discover_groq_models(limit=6):
+    """Live-pick Groq chat models (ids retire often: llama-3.3-70b-versatile is gone in 2026)."""
+    key = os.environ.get("GROQ_API_KEY")
+    if not key:
+        return []
+    try:
+        req = urllib.request.Request(PROVIDERS["groq"]["url"].rsplit("/chat/completions", 1)[0] + "/models", headers={
+            "Authorization": f"Bearer {key}", "Accept": "application/json",
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+        })
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read())
+    except Exception as e:
+        print(f"groq model discovery failed ({e}); using static fallback list", file=sys.stderr)
+        return []
+    ids = [m.get("id", "") for m in data.get("data", [])]
+    chat = [i for i in ids if i and not any(x in i.lower() for x in GROQ_SKIP)]
+    def rank(i):
+        low = i.lower()
+        for n, pref in enumerate(GROQ_PREF):
+            if pref in low:
+                return (n, low)
+        return (len(GROQ_PREF), low)
+    return sorted(chat, key=rank)[:limit]
+
+
 def providers_to_try(provider_arg, model_arg):
     """All configured writers, best first. Groq leads in auto mode: its free tier is the
     zero-cost fully-automated path. OpenCode follows (needs balance/Go from scripts)."""
@@ -163,6 +193,8 @@ def providers_to_try(provider_arg, model_arg):
         if not os.environ.get(cfg["env"]):
             continue
         pool = list(cfg["models"])
+        if name == "groq":
+            pool = discover_groq_models() + pool
         if name == "opencode":
             pool = discover_opencode_models() + pool
         seen, models = set(), []
