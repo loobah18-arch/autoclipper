@@ -28,8 +28,8 @@ Narrated, scored, captioned and graded in the pipeline: Three.js scene → headl
 
 ## Make a new episode automatically (auto mode)
 
-One-time: add ONE writer key as a repo secret (**Settings → Secrets and variables → Actions → New repository secret**), your choice:
-- **OpenCode** (`OPENCODE_API_KEY`): create the key at opencode.ai/console — for the GitHub Actions form use repository `loobah18-arch/autoclipper`, branch `main`, **Models only** permission, and leave Allowed IP addresses **blank** (GitHub runner IPs change every run). ⚠️ OpenCode free-tier models only work inside the OpenCode app (HTTP 403 from scripts); from GitHub use a cheap paid model (default `deepseek-v4.1-flash`, a fraction of a cent per episode) or a Go plan.
+One-time writer setup, your choice:
+- **OpenCode** (recommended, no static secret): create the key at opencode.ai/console — for the GitHub Actions form use repository `loobah18-arch/autoclipper`, branch `main`, **Models only** permission, and leave Allowed IP addresses **blank** (GitHub runner IPs change every run). The workflow then signs in per-run via GitHub OIDC token exchange (`id-token: write` in the episode job) — nothing to paste into repo secrets. ⚠️ OpenCode free-tier models only work inside the OpenCode app (HTTP 403 from scripts); from GitHub use a cheap paid model (default `deepseek-v4.1-flash`, a fraction of a cent per episode) or a Go plan. A static `OPENCODE_API_KEY` secret also works as a fallback.
 - **Groq** (`GROQ_API_KEY`): free key from console.groq.com — enough, since an episode is ~1k tokens.
 
 Then: Actions → **Render In This Town Never Blink** → Run workflow → `mode` = **auto**, type your idea ("the statue steals her scarf to stay warm"), pick an item (auto/boots/scarf), Run.
