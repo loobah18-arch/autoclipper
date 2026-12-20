@@ -101,12 +101,179 @@ def build(ep):
     return "\n".join(out) + "\n"
 
 
+# ---------------------------------------------------------------- v2 episodes
+# New world + new cast every episode. Narrator only opens/closes; characters speak.
+THEMES = ("plaza", "beach", "forest", "space", "school", "city", "desert", "snow")
+TIMES = ("night", "dusk", "day")
+HAIRSTYLES = ("bob", "cap", "long", "bun", "spiky", "bald")
+ACCESSORIES = ("none", "scarf", "cap", "glasses", "headphones")
+EMOTIONS = ("neutral", "happy", "angry", "shock", "smug", "sad", "laugh", "determined", "fear")
+SHOT_TYPES = ("wide", "cu", "two", "reaction", "action")
+VOICE_POOL = (
+    "af_heart", "af_bella", "af_nicole", "af_sarah", "af_river", "af_sky", "af_nova", "af_jessica",
+    "am_adam", "am_michael", "am_fenrir", "am_liam", "am_puck", "am_echo", "am_eric",
+)
+NARRATOR_VOICE = "am_onyx"
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def validate_v2(ep):
+    errs = []
+    world = ep.get("world") or {}
+    if world.get("theme") not in THEMES:
+        errs.append(f"world.theme must be one of {THEMES}, got {world.get('theme')!r}")
+    if world.get("time") not in TIMES:
+        errs.append(f"world.time must be one of {TIMES}, got {world.get('time')!r}")
+    cast = ep.get("cast") or []
+    if not (1 <= len(cast) <= 3):
+        errs.append(f"cast must have 1-3 characters, got {len(cast)}")
+    ids = set()
+    for c in cast:
+        cid = c.get("id", "")
+        if not cid or cid == "narrator" or cid in ids:
+            errs.append(f"cast id invalid/duplicate: {cid!r}")
+        ids.add(cid)
+        if c.get("voice") not in VOICE_POOL:
+            errs.append(f"{cid}: voice must be one of the Kokoro pool, got {c.get('voice')!r}")
+        if c.get("hairStyle") not in HAIRSTYLES:
+            errs.append(f"{cid}: hairStyle must be one of {HAIRSTYLES}")
+        if c.get("accessory") not in ACCESSORIES:
+            errs.append(f"{cid}: accessory must be one of {ACCESSORIES}")
+        for k in ("skin", "hairColor", "top", "bottom", "shoes"):
+            if not HEX.match(str(c.get(k, ""))):
+                errs.append(f"{cid}: {k} must be a #rrggbb color, got {c.get(k)!r}")
+        try:
+            sc = float(c.get("scale", 0.7))
+            if not (0.5 <= sc <= 1.1):
+                errs.append(f"{cid}: scale {sc} out of 0.5-1.1")
+            pt = float(c.get("pitch", 1.0))
+            if not (0.7 <= pt <= 1.25):
+                errs.append(f"{cid}: pitch {pt} out of 0.7-1.25")
+        except (TypeError, ValueError):
+            errs.append(f"{cid}: scale/pitch must be numbers")
+    lines = ep.get("lines") or []
+    if not (8 <= len(lines) <= 18):
+        errs.append(f"lines must be 8-18, got {len(lines)}")
+    if lines:
+        if lines[0].get("speaker") != "narrator":
+            errs.append("first line must be narrator (opens the episode)")
+        if lines[-1].get("speaker") != "narrator":
+            errs.append("last line must be narrator (closes the episode)")
+    for i, ln in enumerate(lines):
+        sp = ln.get("speaker", "")
+        if sp != "narrator" and sp not in ids:
+            errs.append(f"line {i + 1}: speaker {sp!r} not in cast {sorted(ids)}")
+        text = (ln.get("text") or "").strip()
+        if not text:
+            errs.append(f"line {i + 1}: empty text")
+        elif len(text.split()) > 13:
+            errs.append(f"line {i + 1}: {len(text.split())} words > 13 max")
+        if ln.get("emotion") not in EMOTIONS:
+            errs.append(f"line {i + 1}: emotion must be one of {EMOTIONS}, got {ln.get('emotion')!r}")
+        if ln.get("shot") not in (None,) + SHOT_TYPES:
+            errs.append(f"line {i + 1}: shot must be one of {SHOT_TYPES}")
+        em = (ln.get("emphasis") or "").strip()
+        cap = " ".join(ln.get("caption") or [])
+        if em and em not in cap and em not in text:
+            errs.append(f"line {i + 1}: emphasis {em!r} not found in caption/text")
+    for k in ("title_main", "end_main", "hey"):
+        if not str(ep.get(k) or "").strip():
+            errs.append(f"missing {k}")
+    return errs
+
+
+def allocate_v2(ep):
+    """Deterministic timings: title shot, one shot per line, endcard shot. Total exactly 30s."""
+    lines = ep["lines"]
+    ests = [est_duration(ln["text"]) for ln in lines]
+    naturals = []
+    for i, ln in enumerate(lines):
+        d = ests[i] + 0.55
+        if ln.get("emotion") in ("shock", "fear", "angry"):
+            d += 0.45
+        naturals.append(d)
+    avail = 30.0 - 1.6 - 2.0
+    scale = avail / sum(naturals)
+    durs = [max(0.85, d * scale) for d in naturals]
+    # renormalize once after min-clamp so total stays exact
+    diff = avail - sum(durs)
+    durs[-1] = max(0.85, durs[-1] + diff)
+    shots, captions, narration = [], [], []
+    shots.append({"id": "title", "type": "wide", "focus": "all", "speaker": "narrator",
+                  "emotion": "neutral", "t0": 0.0, "t1": 1.6})
+    t = 1.6
+    cast_ids = [c["id"] for c in ep["cast"]]
+    voice_of = {c["id"]: (c["voice"], float(c.get("pitch", 1.0))) for c in ep["cast"]}
+    for i, ln in enumerate(lines):
+        t0, t1 = t, t + durs[i]
+        sp = ln["speaker"]
+        stype = ln.get("shot")
+        if not stype:
+            if i == 0 or sp == "narrator":
+                stype = "wide"
+            elif ln.get("emotion") in ("shock", "fear") and len(cast_ids) > 1:
+                stype = "reaction"
+            else:
+                stype = "cu"
+        focus = sp if sp != "narrator" else "all"
+        if stype == "reaction" and len(cast_ids) > 1:
+            focus = next((c for c in cast_ids if c != sp), cast_ids[0])
+        shots.append({"id": f"L{i + 1}", "type": stype, "focus": focus, "speaker": sp,
+                      "emotion": ln.get("emotion", "neutral"), "t0": round(t0, 3), "t1": round(t1, 3)})
+        voice, pitch = (NARRATOR_VOICE, 1.0) if sp == "narrator" else voice_of[sp]
+        start = round(t0 + 0.18, 3)
+        narration.append({"start": start, "text": ln["text"].strip(), "speaker": sp,
+                          "voice": voice, "pitch": pitch})
+        if i < len(lines) - 1:
+            captions.append({"t0": start, "t1": round(t1 - 0.05, 3), "html": caption_html(ln)})
+        t = t1
+    shots.append({"id": "endcard", "type": "wide", "focus": "all", "speaker": "narrator",
+                  "emotion": "neutral", "t0": round(t, 3), "t1": 30.0})
+    climax_i = max(0, int(len(lines) * 0.65))
+    reveal_t = next((s["t0"] for s in shots if s["emotion"] in ("shock", "fear")), round(30 * 0.7, 3))
+    beats = {"climax": shots[1 + climax_i]["t0"], "reveal": reveal_t, "finale": shots[-1]["t0"]}
+    return shots, captions, narration, beats
+
+
+def build_v2(ep):
+    shots, captions, narration, beats = allocate_v2(ep)
+    meta = {k: ep.get(k, "") for k in
+            ("title_kicker", "title_main", "title_sub", "hey", "end_main", "end_sub")}
+    meta["version"] = 2
+    meta["world"] = {"theme": ep["world"]["theme"], "time": ep["world"]["time"]}
+    meta["cast"] = ep["cast"]
+    out = ["// GENERATED by tools/build_timeline.py from episode.json — do not edit by hand.",
+           "export const EPISODE = " + json.dumps(meta, ensure_ascii=False, indent=2) + ";",
+           "export const BEATS = " + json.dumps(beats, ensure_ascii=False) + ";",
+           "export const SHOTS2 = " + json.dumps(shots, ensure_ascii=False, indent=2) + ";",
+           "export const NARRATION = ["]
+    for n in narration:
+        out.append("  { start: %.2f, text: %s, speaker: %s, voice: %s, pitch: %s }," % (
+            n["start"], js_str(n["text"]), js_str(n["speaker"]), js_str(n["voice"]), n["pitch"]))
+    out.append("];")
+    out.append("export const CAPTIONS = [")
+    for c in captions:
+        out.append(f"  {{ t0: {c['t0']:.2f}, t1: {c['t1']:.2f}, html: {js_str(c['html'])} }},")
+    out.append("];")
+    return "\n".join(out) + "\n"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--episode", default="episode.json")
     ap.add_argument("--out", default="src/episode.js")
     a = ap.parse_args()
     ep = json.load(open(a.episode, encoding="utf-8"))
+    if ep.get("version") == 2:
+        errs = validate_v2(ep)
+        if errs:
+            print("episode.json invalid:", file=sys.stderr)
+            for e in errs:
+                print(" -", e, file=sys.stderr)
+            raise SystemExit(1)
+        open(a.out, "w", encoding="utf-8").write(build_v2(ep))
+        print(f"wrote {a.out} (v2): theme={ep['world']['theme']} cast={[c['id'] for c in ep['cast']]} lines={len(ep['lines'])}")
+        return
     errs = validate(ep)
     if errs:
         print("episode.json invalid:", file=sys.stderr)

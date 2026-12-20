@@ -33,17 +33,34 @@ GS2 = hz(44)  # tritone tension under the pedestal beat
 
 # --------------------------------------------------------------------------- io
 def load_narration(path):
+    """Returns (lines, beats|None). v1 lines: narrator/am_onyx. v2: per-character voice/pitch."""
     src = open(path, encoding="utf-8").read()
     block = re.search(r"export const NARRATION = \[(.*?)\];", src, re.S)
     if not block:
         raise SystemExit(f"no NARRATION block in {path}")
     items = []
-    for m in re.finditer(r"\{\s*start:\s*([0-9.]+),\s*text:\s*(['\"])(.*?)\2\s*\}", block.group(1)):
-        text = m.group(3).replace("\\'", "'").replace('\\"', '"')
-        items.append((float(m.group(1)), text))
-    if len(items) < 10:
+    for ln in block.group(1).splitlines():
+        m = re.search(r"start:\s*([0-9.]+)", ln)
+        t = re.search(r"text:\s*'((?:\\.|[^'\\])*)'", ln)
+        if not m or not t:
+            continue
+        sp = re.search(r"speaker:\s*'([^']*)'", ln)
+        vo = re.search(r"voice:\s*'([^']*)'", ln)
+        pi = re.search(r"pitch:\s*([0-9.]+)", ln)
+        items.append({
+            "start": float(m.group(1)),
+            "text": t.group(1).replace("\\'", "'").replace('\\"', '"'),
+            "speaker": sp.group(1) if sp else "narrator",
+            "voice": vo.group(1) if vo else "am_onyx",
+            "pitch": float(pi.group(1)) if pi else 1.0,
+        })
+    if len(items) < 8:
         raise SystemExit(f"only {len(items)} narration lines parsed from {path}")
-    return items
+    beats = None
+    bm = re.search(r"export const BEATS = \{([^}]*)\}", src)
+    if bm:
+        beats = {k: float(v) for k, v in re.findall(r'"?(\w+)"?\s*:\s*([0-9.]+)', bm.group(1))}
+    return items, beats
 
 
 def write_wav(path, x):
@@ -221,7 +238,12 @@ def footstep(amp=0.18, seed=5):
 
 
 # ------------------------------------------------------------------------ score
-def build_score():
+def build_score(beats=None):
+    is_v2 = beats is not None
+    TC = beats["climax"] if is_v2 else 14.86
+    TR = beats["reveal"] if is_v2 else 21.0
+    TF = beats["finale"] if is_v2 else 27.92
+    TH = (TF - 1.04) if is_v2 else 26.88
     mus = np.zeros((N, 2), np.float32)
     sfx = np.zeros((N, 2), np.float32)
 
@@ -265,30 +287,31 @@ def build_score():
     for i, f in enumerate([D5, F5, A5, F5]):  # laugh sparkle
         add(mus, 17.95 + i * 0.11, pluck(f * 2, amp=0.11, decay=0.05, harm=3))
 
-    # 21.2-25.35 driving bass ostinato (statue perched on the clock gate)
+    # driving bass ostinato through the climax stretch (v1: 21.2-25.35)
     pattern = [D2, D2, D2, F3 / 4, D2, A2, C3, A2]
     step = 0.268
     k = 0
-    t = 21.2
-    while t < 25.36:
+    t = TR + 0.2
+    while t < TR + 4.36:
         f = pattern[k % len(pattern)]
-        amp = 0.2 + 0.08 * min(1.0, (t - 21.2) / 3.6)
+        amp = 0.2 + 0.08 * min(1.0, (t - TR - 0.2) / 3.6)
         add(mus, t, pluck(f, dur=0.42, amp=amp, decay=0.085, harm=4), pan=-0.1)
         add(mus, t + step / 2, tick(0.05, hi=k % 2 == 0), pan=0.45)
         k += 1
         t += step
 
-    # 25.4-26.8 sneak-run marimba + footfalls
-    run_notes = [D3, F3, A3, C4, D4, F4, A4, C5, D5, F5, A5, C6]
-    t = 25.44
-    i = 0
-    while t < 26.74:
-        add(mus, t, pluck(run_notes[i % len(run_notes)], dur=0.3, amp=0.17, decay=0.05, harm=3),
-            pan=0.35 * np.sin(i * 0.9))
-        i += 1
-        t += 0.108
-    for j in range(9):
-        add(sfx, 25.42 + j * 0.153, footstep(0.17, seed=10 + j), pan=-0.25 + 0.05 * j)
+    # 25.4-26.8 sneak-run marimba + footfalls (v1 rooftop run only)
+    if not is_v2:
+        run_notes = [D3, F3, A3, C4, D4, F4, A4, C5, D5, F5, A5, C6]
+        t = 25.44
+        i = 0
+        while t < 26.74:
+            add(mus, t, pluck(run_notes[i % len(run_notes)], dur=0.3, amp=0.17, decay=0.05, harm=3),
+                pan=0.35 * np.sin(i * 0.9))
+            i += 1
+            t += 0.108
+        for j in range(9):
+            add(sfx, 25.42 + j * 0.153, footstep(0.17, seed=10 + j), pan=-0.25 + 0.05 * j)
 
     # 26.95-27.75 HEY! scramble
     t = 26.98
@@ -297,51 +320,52 @@ def build_score():
     bells(0.0, [(28.2, D6), (28.75, A5)], amp=0.08)
 
     # ---------------- SFX / hits ------------------------------------------------
-    # heartbeat building through "One minute... two... three."
-    t = 9.45
-    while t < 14.68:
-        u = (t - 9.45) / 5.23
+    # heartbeat building into the climax (v1: the count-up)
+    t = TC - 5.41
+    while t < TC - 0.18:
+        u = (t - (TC - 5.41)) / 5.23
         a = 0.14 + 0.3 * u
         add(sfx, t, thump(a, 60), pan=0.0)
         add(sfx, t + 0.19 - 0.05 * u, thump(a * 0.7, 52), pan=0.0)
         add(sfx, t, tick(0.035 + 0.02 * u, hi=False), pan=0.35)
         t += 0.86 - 0.36 * u
 
-    # clock ticks while the statue sits on the gate
+    # ticking clockwork under the climax stretch
     for j in range(14):
-        add(sfx, 21.2 + j * 0.302, tick(0.055, hi=j % 2 == 0), pan=-0.3 if j % 2 else 0.3)
-    for tt in (23.9, 25.11):  # boot taps
-        add(sfx, tt, thump(0.3, 70, dur=0.2))
+        add(sfx, TR + 0.2 + j * 0.302, tick(0.055, hi=j % 2 == 0), pan=-0.3 if j % 2 else 0.3)
+    if not is_v2:
+        for tt in (23.9, 25.11):  # boot taps
+            add(sfx, tt, thump(0.3, 70, dur=0.2))
 
-    # risers into the three big beats
-    add(sfx, 13.26, riser(1.6, 0.26, seed=11))
-    add(sfx, 13.96, crash(0.9, 0.16, seed=12))
-    add(sfx, 20.52, riser(0.48, 0.2, seed=13, f_lo=300, f_hi=5000))
-    add(sfx, 26.22, riser(0.65, 0.22, seed=14, f_lo=350, f_hi=6000))
-    add(sfx, 27.5, riser(0.4, 0.2, seed=15, f_lo=500, f_hi=7000))
+    # risers into the big beats
+    add(sfx, TC - 1.6, riser(1.6, 0.26, seed=11))
+    add(sfx, TC - 0.9, crash(0.9, 0.16, seed=12))
+    add(sfx, TR - 0.48, riser(0.48, 0.2, seed=13, f_lo=300, f_hi=5000))
+    add(sfx, TH - 0.66, riser(0.65, 0.22, seed=14, f_lo=350, f_hi=6000))
+    add(sfx, TF - 0.42, riser(0.4, 0.2, seed=15, f_lo=500, f_hi=7000))
 
-    # 14.86 blink blackout BOOM
-    add(sfx, 14.86, boom(100, 34, 1.5, 0.85))
-    add(sfx, 14.86, stab([D2, A2, D3], dur=1.0, amp=0.4))
-    add(sfx, 14.86, crash(1.1, 0.22, seed=21))
-    # 15.2 empty pedestal + turn
-    add(sfx, 15.18, boom(70, 42, 0.7, 0.3, noise=0.1))
-    add(sfx, 15.12, riser(0.28, 0.12, seed=22, f_lo=200, f_hi=1400))
+    # climax BOOM (v1: the blink blackout)
+    add(sfx, TC, boom(100, 34, 1.5, 0.85))
+    add(sfx, TC, stab([D2, A2, D3], dur=1.0, amp=0.4))
+    add(sfx, TC, crash(1.1, 0.22, seed=21))
+    if not is_v2:
+        add(sfx, TC + 0.32, boom(70, 42, 0.7, 0.3, noise=0.1))
+        add(sfx, TC + 0.26, riser(0.28, 0.12, seed=22, f_lo=200, f_hi=1400))
 
-    # 21.0 gate reveal hit
-    add(sfx, 21.0, boom(105, 34, 1.8, 0.8))
-    add(sfx, 21.0, stab([D2, A2, D3, F3], dur=1.7, amp=0.46))
-    add(sfx, 21.0, crash(1.4, 0.28, seed=23))
+    # reveal hit
+    add(sfx, TR, boom(105, 34, 1.8, 0.8))
+    add(sfx, TR, stab([D2, A2, D3, F3], dur=1.7, amp=0.46))
+    add(sfx, TR, crash(1.4, 0.28, seed=23))
 
-    # 26.88 HEY!
-    add(sfx, 26.88, boom(115, 40, 0.9, 0.7))
-    add(sfx, 26.88, stab([D3, A3, D4, F4], dur=0.85, amp=0.5))
-    add(sfx, 26.88, crash(0.8, 0.26, seed=24))
+    # HEY! hit
+    add(sfx, TH, boom(115, 40, 0.9, 0.7))
+    add(sfx, TH, stab([D3, A3, D4, F4], dur=0.85, amp=0.5))
+    add(sfx, TH, crash(0.8, 0.26, seed=24))
 
-    # 27.92 finale
-    add(sfx, 27.92, boom(100, 32, 2.2, 0.9))
-    add(sfx, 27.92, stab([D2, A2, D3, F3, A3, D4], dur=2.1, amp=0.5))
-    add(sfx, 27.95, crash(2.2, 0.22, seed=25))
+    # finale
+    add(sfx, TF, boom(100, 32, 2.2, 0.9))
+    add(sfx, TF, stab([D2, A2, D3, F3, A3, D4], dur=2.1, amp=0.5))
+    add(sfx, TF + 0.03, crash(2.2, 0.22, seed=25))
 
     return mus, sfx
 
@@ -351,17 +375,21 @@ def narrate(lines, out_path):
     from kokoro import KPipeline
 
     pipe = KPipeline(lang_code="a")
-    voice, base_speed, sr = "am_onyx", 1.0, 24000
+    sr = 24000
     dry = np.zeros(N, dtype=np.float32)
     report = []
-    for i, (start, text) in enumerate(lines):
-        nxt = lines[i + 1][0] if i + 1 < len(lines) else DUR - 0.15
-        chunks = [np.asarray(a, dtype=np.float32) for _, _, a in pipe(text, voice=voice, speed=base_speed)
+    for i, ln in enumerate(lines):
+        start, text = ln["start"], ln["text"]
+        voice, pitch = ln.get("voice", "am_onyx"), float(ln.get("pitch", 1.0))
+        nxt = lines[i + 1]["start"] if i + 1 < len(lines) else DUR - 0.15
+        chunks = [np.asarray(a, dtype=np.float32) for _, _, a in pipe(text, voice=voice, speed=1.0)
                   if a is not None and len(a)]
         seg = np.concatenate(chunks) if chunks else np.zeros(1, np.float32)
         keep = np.where(np.abs(seg) > 0.012 * max(0.01, float(np.max(np.abs(seg)))))[0]
         if len(keep):
             seg = seg[max(0, keep[0] - 480): min(len(seg), keep[-1] + 720)]
+        if abs(pitch - 1.0) > 0.01 and len(seg) > 16:
+            seg = interp_resample(seg, max(16, int(len(seg) / pitch)))
         raw_dur = len(seg) / sr
         avail = nxt - start - 0.06
         speedup = 1.0
@@ -372,12 +400,13 @@ def narrate(lines, out_path):
         i0 = int(round(start * SR))
         m = min(len(seg44), N - i0)
         dry[i0:i0 + m] += seg44[:m]
-        report.append({"start": start, "dur": round(len(seg44) / SR, 2), "avail": round(avail, 2),
+        report.append({"start": start, "speaker": ln.get("speaker", "narrator"), "voice": voice,
+                       "pitch": pitch, "dur": round(len(seg44) / SR, 2), "avail": round(avail, 2),
                        "speedup": round(speedup, 3), "text": text})
     pk = float(np.max(np.abs(dry))) or 1.0
     dry *= 0.8 / pk
 
-    # short synthetic hall so the narrator sits in the night street
+    # short synthetic hall so voices sit in the scene
     r = np.random.default_rng(5)
     n_ir = int(SR * 1.15)
     ir = r.standard_normal(n_ir) * np.exp(-np.arange(n_ir) / SR / 0.3)
@@ -387,7 +416,7 @@ def narrate(lines, out_path):
     wet = (wet / (np.max(np.abs(wet)) + 1e-9)) * 0.15
     voice_st = np.stack([dry + wet, dry + wet], axis=1).astype(np.float32)
     json.dump(report, open(out_path, "w"), indent=1)
-    print("narration lines:", len(report), "max speedup:", max(x["speedup"] for x in report))
+    print("voice lines:", len(report), "max speedup:", max(x["speedup"] for x in report))
     return voice_st, report
 
 
@@ -401,11 +430,11 @@ def main():
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
 
-    mus, sfx = build_score()
+    lines0, beats = load_narration(a.timeline)  # parse only (no Kokoro import) — also drives --no-voice beats
+    mus, sfx = build_score(beats)
     voice = np.zeros((N, 2), np.float32)
     if not a.no_voice:
-        lines = load_narration(a.timeline)
-        voice, _ = narrate(lines, a.voice_report)
+        voice, _ = narrate(lines0, a.voice_report)
     else:
         print("--no-voice: score + SFX only")
 

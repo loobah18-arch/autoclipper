@@ -80,8 +80,53 @@ Lines must be short, plain spoken English, in order, one per beat. Captions are 
 same words broken into 2 short lines (last line: caption []). Keep each line within
 its word limit. Do not add extra keys, explanations, or markdown."""
 
+SYSTEM_V2 = """You write 30-second vertical 3D cartoon episodes for "Autoclipper".
+EVERY episode invents a NEW world and NEW characters (never reuse prior worlds/casts).
+Format: a narrator opens (line 1) and closes (last line). All middle lines are spoken
+BY CHARACTERS, alternating naturally, each character with their own voice. Short spoken
+lines, playful tone, a small twist or surprise near 70%, warm ending.
+Output ONLY JSON, exact shape:
+{
+  "version": 2,
+  "title_kicker": "<series line, e.g. In This Town>",
+  "title_main": "<2-3 words>",
+  "title_sub": "<short tagline>",
+  "hey": "<one-word shout for the reveal beat, e.g. HEY!>",
+  "end_main": "<end card line with an ellipsis …>",
+  "end_sub": "<uppercase title line>",
+  "world": {"theme": "plaza|beach|forest|space|school|city|desert|snow", "time": "night|dusk|day"},
+  "cast": [
+    {"id": "<lowercase name>", "name": "<Display Name>", "skin": "#rrggbb", "hairColor": "#rrggbb",
+     "hairStyle": "bob|cap|long|bun|spiky|bald", "top": "#rrggbb", "bottom": "#rrggbb", "shoes": "#rrggbb",
+     "accessory": "none|scarf|cap|glasses|headphones", "accessoryColor": "#rrggbb",
+     "scale": 0.65, "voice": "<Kokoro voice id>", "pitch": 1.0}
+  ],
+  "lines": [
+    {"speaker": "narrator|<cast id>", "text": "...", "caption": ["part 1", "part 2"],
+     "emphasis": "<word in caption to color gold, or empty>", "emotion": "neutral|happy|angry|shock|smug|sad|laugh|determined|fear",
+     "shot": "wide|cu|two|reaction|action"}
+  ]
+}
+Rules:
+- 1 to 3 cast members. Give each a DISTINCT voice from this Kokoro pool (never am_onyx, the narrator):
+  af_heart af_bella af_nicole af_sarah af_river af_sky af_nova af_jessica am_adam am_michael am_fenrir am_liam am_puck am_echo am_eric
+- pitch 0.8-1.15 (deeper characters lower). Match voices to characters sensibly (girls/women -> af_*, boys/men -> am_*).
+- 9-15 lines total. Line 1 and last line speaker=narrator. Middle lines only cast speakers. Each line max 12 words.
+- Captions: same words in 2 short lines (last line caption []). emphasis must appear in caption or text.
+- shot: omit or pick: wide (establishing), cu (speaker close-up), two (both characters), reaction (listener), action (energetic wide).
+No extra keys, no markdown, JSON only."""
+
+
+def user_v2(idea):
+    return (f"IDEA: {idea}\n"
+            "Invent a NEW world (theme+time fitting the idea) and NEW cast (1-3 characters with distinct voices), "
+            "then write the episode: narrator opens, characters speak the middle (alternate speakers, reactions), "
+            "narrator closes. Include one surprise/reveal beat around 70% and give that line emotion shock or fear.")
+
 
 def validate_episode(ep, item_arg="auto"):
+    if ep.get("version") == 2:
+        return bt.validate_v2(ep)
     errs = list(bt.validate(ep))
     if ep.get("item") not in AUTO_ITEMS:
         errs.append(f"item must be one of {AUTO_ITEMS} for automated episodes, got {ep.get('item')!r}")
@@ -104,6 +149,32 @@ def validate_episode(ep, item_arg="auto"):
 
 
 def normalize(ep):
+    if ep.get("version") == 2:
+        out = {k: ep.get(k, "") for k in
+               ("version", "title_kicker", "title_main", "title_sub", "hey", "end_main", "end_sub")}
+        out["world"] = {"theme": (ep.get("world") or {}).get("theme", ""),
+                        "time": (ep.get("world") or {}).get("time", "")}
+        out["cast"] = []
+        for c in ep.get("cast", []):
+            out["cast"].append({
+                "id": str(c.get("id", "")).strip(), "name": str(c.get("name", "")).strip(),
+                "skin": c.get("skin", ""), "hairColor": c.get("hairColor", ""),
+                "hairStyle": c.get("hairStyle", ""), "top": c.get("top", ""), "bottom": c.get("bottom", ""),
+                "shoes": c.get("shoes", ""), "accessory": c.get("accessory", "none"),
+                "accessoryColor": c.get("accessoryColor", c.get("top", "")),
+                "scale": c.get("scale", 0.7), "voice": c.get("voice", ""), "pitch": c.get("pitch", 1.0),
+            })
+        out["lines"] = []
+        for ln in ep.get("lines", []):
+            out["lines"].append({
+                "speaker": str(ln.get("speaker", "")).strip(),
+                "text": str(ln.get("text", "")).strip(),
+                "caption": [str(x).strip() for x in (ln.get("caption") or [])][:2],
+                "emphasis": str(ln.get("emphasis", "")).strip(),
+                "emotion": ln.get("emotion", "neutral"),
+                "shot": ln.get("shot", ""),
+            })
+        return out
     keys = ("title_kicker", "title_main", "title_sub", "item", "item_word", "hey", "end_main", "end_sub")
     out = {k: str(ep.get(k, "")).strip() for k in keys}
     out["lines"] = []
@@ -237,7 +308,7 @@ def extract_json(raw):
 
 def try_provider(prov_name, cfg, models, user, item_arg):
     """One writer, up to 2 tries (script + one repair). Returns episode or None."""
-    messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
+    messages = [{"role": "system", "content": SYSTEM_V2}, {"role": "user", "content": user}]
     last_err = None
     for attempt in range(2):
         raw = None
@@ -283,10 +354,9 @@ def try_provider(prov_name, cfg, models, user, item_arg):
 
 
 def write_episode(idea, item_arg, model_arg, provider_arg="auto"):
-    item_rule = (f'The stolen item MUST be "{item_arg}".' if item_arg != "auto"
-                 else 'Choose the stolen item: "boots" (red boots / sneakers) or "scarf" (yellow scarf).')
-    user = (f"IDEA: {idea}\n{item_rule}\nWrite the 13 lines for these beats:\n"
-            + "\n".join(f"{i + 1}. {p} (max {w} words)" for i, (p, w) in enumerate(BEATS)))
+    if item_arg != "auto":
+        print("note: --item is a v1 concept; v2 episodes invent their own cast/world (ignored)", file=sys.stderr)
+    user = user_v2(idea)
     tried = []
     for prov_name, cfg, models in providers_to_try(provider_arg, model_arg):
         tried.append(prov_name)
@@ -320,9 +390,13 @@ def main():
             raise SystemExit("--idea is required (or use --from-file)")
         ep = write_episode(a.idea.strip(), a.item, a.model, a.provider)
     json.dump(ep, open(a.out, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
-    print(f"wrote {a.out}: item={ep['item']} title={ep['title_main']!r}")
+    if ep.get("version") == 2:
+        print(f"wrote {a.out} (v2): world={ep['world']} cast={[c['id'] for c in ep['cast']]} title={ep['title_main']!r}")
+    else:
+        print(f"wrote {a.out}: item={ep['item']} title={ep['title_main']!r}")
     for i, ln in enumerate(ep["lines"]):
-        print(f"  {i + 1:2d}. {ln['text']}")
+        who = ln.get("speaker", "")
+        print(f"  {i + 1:2d}. [{who}] {ln['text']}" if who else f"  {i + 1:2d}. {ln['text']}")
 
 
 if __name__ == "__main__":

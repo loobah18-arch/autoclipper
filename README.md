@@ -26,6 +26,11 @@ Narrated, scored, captioned and graded in the pipeline: Three.js scene → headl
 - **Overlays**: title card, captions (white serif with black outline + gold CAPS), `HEY!`, end card and flash are HTML/CSS on top of the canvas, using the bundled Playfair Display fonts (`assets/`, SIL OFL).
 - **Soundtrack** (`tools/make_audio.py`): parses `NARRATION` from `src/timeline.js`, voices each line with Kokoro, fits each line inside its slot, then adds an original synthesized score (indigo pads, music-box bells, heartbeat build, pizzicato relief, driving bass ostinato, running steps) and hits synced to the cuts (blink boom at 14.9 s, reveal at 21.0 s, `HEY!` at 26.9 s, finale at 27.9 s). `--no-voice` builds the score/SFX alone with numpy for local checks.
 
+## Episode formats
+
+- **v2 (current):** every episode invents a **new world** (plaza/beach/forest/space/school/city/desert/snow × night/dusk/day) and **new characters** (skin/hair/outfit/accessory spec → parametric rig). A narrator opens and closes; characters speak the middle lines, each with their own Kokoro voice + pitch. Shots (wide/CU/two-shot/reaction/action) are generated from the script's speakers and emotions. The committed `episode.json` is the beach episode "Last Ice Cream".
+- **v1 (legacy):** the original statue films ("Never Blink", "The Stolen Scarf", "The Stare Down") still render from their `episode.json` in git history — keeper of the old fixed-template runtime.
+
 ## Make a new episode automatically (auto mode)
 
 One-time writer setup — pick one (the writer tries Groq first, then OpenCode):
@@ -35,11 +40,11 @@ One-time writer setup — pick one (the writer tries Groq first, then OpenCode):
 Then: Actions → **Render In This Town Never Blink** → Run workflow → `mode` = **auto**, type your idea ("the statue steals her scarf to stay warm"), pick an item (auto/boots/scarf), Run.
 
 What happens, with no human in the loop:
-1. `tools/make_episode.py` asks your configured writer (free Groq `llama-3.3-70b-versatile` first, else OpenCode — models auto-discovered live from the catalog, best available first) for a 13-line script in the same town/statue world. Hard validation rejects over-long lines, wrong items, missing twist; one automatic repair retry happens before giving up.
-2. `tools/build_timeline.py` lays the words onto the **proven shot timings** (only words change between episodes — pacing and cameras cannot drift), and generates `src/episode.js`.
+1. `tools/make_episode.py` asks your configured writer (free Groq first — models auto-discovered live from the catalog, best available first — else OpenCode) to invent a new world + cast and a dialogue script (narrator opens/closes, characters speak the middle). Hard validation rejects bad worlds/casts/voices/lines; one automatic repair retry happens before giving up.
+2. `tools/build_timeline.py` generates shots from the script (speakers, emotions, hints), allocates timings to exactly 30 s, assigns each character their voice/pitch, and writes `src/episode.js`.
 3. The normal pipeline takes over: stills gate → Kokoro voice + score → 6 render shards → stitch → loudness/grain. The `autoclipper-30s` artifact includes `episode.json` so every film carries its own script.
 
-Quality rules baked in: same shots, same rigs, same −14 LUFS grade every episode. The writer may only steal the red boots or the yellow scarf (both staged and verified); a glowing phone prop exists for hand-written `episode.json` files but is not auto-chosen because it reads weakly in Mika's hand.
+Quality rules baked in: validated specs only (known themes/voices/colors), same −14 LUFS grade, stills gate before rendering.
 
 Prefer chat? Just tell the agent your one-line idea in chat — it dispatches the same `auto` run for you.
 

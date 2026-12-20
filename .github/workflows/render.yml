@@ -16,12 +16,6 @@ on:
         required: false
         default: ""
         type: string
-      item:
-        description: "AUTO only: stolen item (auto = writer chooses boots or scarf)"
-        required: false
-        default: auto
-        type: choice
-        options: [auto, boots, scarf]
       model:
         description: "AUTO only (optional): model id override for whichever key is set (OpenCode/Groq), blank = default"
         required: false
@@ -59,7 +53,6 @@ jobs:
         env:
           MODE: ${{ github.event.inputs.mode }}
           IDEA: ${{ github.event.inputs.idea }}
-          ITEM: ${{ github.event.inputs.item }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENCODE_FALLBACK_KEY: ${{ secrets.OPENCODE_API_KEY }}
           LLM_MODEL: ${{ github.event.inputs.model }}
@@ -77,7 +70,7 @@ jobs:
               echo "::error::mode=auto needs the idea input."
               exit 1
             fi
-            python3 tools/make_episode.py --idea "$IDEA" --item "$ITEM" --out episode.json
+            python3 tools/make_episode.py --idea "$IDEA" --out episode.json
           else
             echo "mode=$MODE: using committed episode.json"
           fi

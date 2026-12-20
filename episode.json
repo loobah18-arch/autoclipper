@@ -1,113 +1,164 @@
 {
-  "title_kicker": "In This Town",
-  "title_main": "The Stolen Scarf",
-  "title_sub": "a cautionary tale",
-  "item": "scarf",
-  "item_word": "scarf",
+  "version": 2,
+  "title_kicker": "Moonlight Beach",
+  "title_main": "Last Ice Cream",
+  "title_sub": "a beach-night tale",
   "hey": "HEY!",
-  "end_main": "Every night… colder.",
-  "end_sub": "IN THIS TOWN · THE STOLEN SCARF",
+  "end_main": "Every night… one spoon.",
+  "end_sub": "MOONLIGHT BEACH · LAST ICE CREAM",
+  "world": {
+    "theme": "beach",
+    "time": "night"
+  },
+  "cast": [
+    {
+      "id": "luna",
+      "name": "Luna",
+      "skin": "#c98a5e",
+      "hairColor": "#241612",
+      "hairStyle": "bun",
+      "top": "#e8507a",
+      "bottom": "#2a3154",
+      "shoes": "#f5f0e6",
+      "accessory": "none",
+      "scale": 0.7,
+      "voice": "af_bella",
+      "pitch": 1.08
+    },
+    {
+      "id": "mateo",
+      "name": "Mateo",
+      "skin": "#8a5a3c",
+      "hairColor": "#101418",
+      "hairStyle": "cap",
+      "top": "#2aa8a0",
+      "bottom": "#3a3f52",
+      "shoes": "#e8503a",
+      "accessory": "cap",
+      "accessoryColor": "#f5b62a",
+      "scale": 0.74,
+      "voice": "am_michael",
+      "pitch": 0.92
+    }
+  ],
   "lines": [
     {
-      "text": "In this town, nobody stays warm after dark.",
+      "speaker": "narrator",
+      "text": "On this beach, the last ice cream belongs to whoever finds it first.",
       "caption": [
-        "In this town, nobody",
-        "stays warm after dark."
+        "On this beach, the last ice cream",
+        "belongs to whoever finds it first."
       ],
-      "emphasis": "warm"
+      "emphasis": "last",
+      "emotion": "neutral",
+      "shot": "wide"
     },
     {
-      "text": "Because the statue steals whatever keeps you warm.",
+      "speaker": "luna",
+      "text": "I saw it first, Mateo. Dibs. Forever dibs.",
       "caption": [
-        "Because the statue",
-        "steals whatever keeps you warm."
+        "I saw it first, Mateo.",
+        "Dibs. Forever dibs."
       ],
-      "emphasis": "steals"
+      "emphasis": "Dibs.",
+      "emotion": "determined",
+      "shot": "cu"
     },
     {
-      "text": "Mika didn't believe it.",
+      "speaker": "mateo",
+      "text": "You saw a cooler. I saw the mint chip inside it.",
       "caption": [
-        "Mika didn't",
-        "believe it."
+        "You saw a cooler.",
+        "I saw the mint chip."
       ],
-      "emphasis": ""
+      "emphasis": "mint chip",
+      "emotion": "smug",
+      "shot": "cu"
     },
     {
-      "text": "So she faced it down.",
+      "speaker": "luna",
+      "text": "Mint chip? You hate mint. You said it tastes like toothpaste.",
       "caption": [
-        "So she faced",
-        "it down."
+        "Mint chip? You hate mint.",
+        "Toothpaste ice cream?"
       ],
-      "emphasis": "faced"
+      "emphasis": "Toothpaste",
+      "emotion": "shock",
+      "shot": "reaction"
     },
     {
-      "text": "One minute... two... three.",
+      "speaker": "mateo",
+      "text": "People change, Luna. Especially near free ice cream.",
       "caption": [
-        "One minute…",
-        "two… three."
+        "People change, Luna.",
+        "Near free ice cream."
       ],
-      "emphasis": "three."
+      "emphasis": "free ice cream",
+      "emotion": "smug",
+      "shot": "two"
     },
     {
-      "text": "The statue's eyes went gold.",
+      "speaker": "luna",
+      "text": "Then race you to the cooler. Slowpoke pays in sprinkles.",
       "caption": [
-        "The statue's eyes",
-        "went gold."
+        "Race you to the cooler.",
+        "Slowpoke pays."
       ],
-      "emphasis": "gold."
+      "emphasis": "Race",
+      "emotion": "happy",
+      "shot": "action"
     },
     {
-      "text": "Then it was gone.",
+      "speaker": "mateo",
+      "text": "Wait. Listen. The cooler is... humming?",
       "caption": [
-        "Then it was",
-        "gone."
+        "Wait. Listen.",
+        "The cooler is humming?"
       ],
-      "emphasis": "gone."
+      "emphasis": "humming?",
+      "emotion": "shock",
+      "shot": "cu"
     },
     {
-      "text": "Mika laughed. Coward.",
+      "speaker": "luna",
+      "text": "It is glowing. Mateo, it is glowing mint green.",
       "caption": [
-        "Mika laughed.",
-        "“Coward.”"
+        "It is glowing.",
+        "Mint green!"
       ],
-      "emphasis": "Coward."
+      "emphasis": "glowing",
+      "emotion": "shock",
+      "shot": "reaction"
     },
     {
-      "text": "Then she looked down.",
+      "speaker": "mateo",
+      "text": "I take it back. Toothpaste. Definitely toothpaste.",
       "caption": [
-        "Then she looked",
-        "down."
+        "I take it back.",
+        "Definitely toothpaste."
       ],
-      "emphasis": "down."
+      "emphasis": "toothpaste",
+      "emotion": "fear",
+      "shot": "cu"
     },
     {
-      "text": "And then up.",
+      "speaker": "luna",
+      "text": "Ha! One spoon for the brave, and brave is me.",
       "caption": [
-        "And then",
-        "up."
+        "One spoon for the brave,",
+        "and brave is me."
       ],
-      "emphasis": "up."
+      "emphasis": "brave",
+      "emotion": "laugh",
+      "shot": "two"
     },
     {
-      "text": "It never wanted her soul.",
-      "caption": [
-        "It never wanted",
-        "her soul."
-      ],
-      "emphasis": "soul."
-    },
-    {
-      "text": "It wanted her scarf.",
-      "caption": [
-        "It wanted her",
-        "scarf."
-      ],
-      "emphasis": "scarf."
-    },
-    {
-      "text": "Every night... colder.",
+      "speaker": "narrator",
+      "text": "And that is how Luna learned: mint chip is best shared at midnight.",
       "caption": [],
-      "emphasis": ""
+      "emphasis": "",
+      "emotion": "neutral",
+      "shot": "wide"
     }
   ]
 }

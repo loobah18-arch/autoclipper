@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { buildWorld, LAYOUT } from './world.js';
 import { buildMika } from './mika.js';
 import { buildStatue } from './statue.js';
+import { buildWorld2 } from './world2.js';
+import { buildCharacter } from './character.js';
+import { sampleCamera2, sampleState2, castPos } from './timeline2.js';
 import { makeGlow, makeShadowBlob } from './tex.js';
 import { DURATION, CAPTIONS, sampleCamera, sampleState } from './timeline.js';
 import { EPISODE } from './episode.js';
@@ -25,13 +28,24 @@ scene.background = new THREE.Color(0x05081d);
 const camera = new THREE.PerspectiveCamera(45, W / H, 0.05, 220);
 
 const G = { glow: makeGlow(), shadow: makeShadowBlob() };
-const world = buildWorld(scene, G);
-const mika = buildMika(G);
-const statue = buildStatue(G);
+const V2 = EPISODE.version === 2;
+const world = V2 ? buildWorld2(scene, G, EPISODE.world) : buildWorld(scene, G);
+const mika = V2 ? null : buildMika(G);
+const statue = V2 ? null : buildStatue(G);
+const cast = V2 ? EPISODE.cast.map((spec, i) => {
+  const c = buildCharacter(spec, G);
+  const [x, y, z] = castPos(i);
+  c.group.position.set(x, y, z);
+  c.group.rotation.y = -x * 0.16;
+  scene.add(c.group);
+  return c;
+}) : [];
 
-mika.group.position.set(0, 0, 5.2);
-scene.add(mika.group);
-scene.add(statue.group);
+if (!V2) {
+  mika.group.position.set(0, 0, 5.2);
+  scene.add(mika.group);
+  scene.add(statue.group);
+}
 
 // ---- DOM overlay refs -----------------------------------------------------
 const el = {
@@ -114,6 +128,14 @@ function updateOverlays(t, st) {
 }
 
 function applyState(t, st) {
+  if (V2) {
+    for (const c of cast) {
+      const cs = st.characters[c.spec.id];
+      if (cs) c.setPose(cs.pose, t, cs.tau, cs.emotion, cs.talking);
+    }
+    world.update(t);
+    return;
+  }
   // statue
   const s = st.statue;
   statue.group.visible = s.mode !== 'hidden';
@@ -147,14 +169,14 @@ function applyState(t, st) {
 }
 
 function frame(t) {
-  const cam = sampleCamera(t);
+  const cam = V2 ? sampleCamera2(t) : sampleCamera(t);
   camera.position.copy(cam.pos);
   camera.lookAt(cam.look);
   if (Math.abs(camera.fov - cam.fov) > 1e-4) {
     camera.fov = cam.fov;
     camera.updateProjectionMatrix();
   }
-  const st = sampleState(t);
+  const st = V2 ? sampleState2(t) : sampleState(t);
   applyState(t, st);
   updateOverlays(t, st);
   renderer.render(scene, camera);
@@ -170,4 +192,4 @@ await document.fonts.load('italic 600 60px "Playfair Display"');
 await document.fonts.ready;
 frame(0);
 window.__ready = true;
-window.__dbg = { mika, statue, world, camera, renderer, scene, sampleState };
+window.__dbg = { mika, statue, cast, world, camera, renderer, scene, sampleState, sampleState2 };
