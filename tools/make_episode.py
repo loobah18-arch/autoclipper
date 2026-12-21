@@ -224,7 +224,7 @@ def discover_opencode_models(limit=8):
     return [m["id"] for m in ranked[:limit]]
 
 
-GROQ_PREF = ["gpt-oss-120b", "qwen3.8", "qwen", "gpt-oss", "llama", "allam", "gemma", "mistral", "mixtral"]
+GROQ_PREF = ["qwen3.8", "qwen", "gpt-oss-120b", "gpt-oss", "llama", "allam", "gemma", "mistral", "mixtral"]
 GROQ_SKIP = ("whisper", "orpheus", "guard", "safeguard", "tts", "audio", "embedding", "vision", "moderation")
 
 
@@ -281,7 +281,7 @@ def providers_to_try(provider_arg, model_arg):
 
 
 def llm_chat(cfg, messages, model, timeout=90):
-    payload = {"model": model, "messages": messages, "temperature": 0.75, "max_tokens": 1600}
+    payload = {"model": model, "messages": messages, "temperature": 0.75, "max_tokens": 4096}
     if cfg["json_mode"]:
         payload["response_format"] = {"type": "json_object"}
     req = urllib.request.Request(cfg["url"], data=json.dumps(payload).encode(), headers={
@@ -293,10 +293,14 @@ def llm_chat(cfg, messages, model, timeout=90):
     })
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read())
-    return data["choices"][0]["message"]["content"]
+    choice = data["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise ValueError("output truncated (finish_reason=length)")
+    return choice["message"]["content"]
 
 
 def extract_json(raw):
+    raw = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
@@ -310,7 +314,7 @@ def try_provider(prov_name, cfg, models, user, item_arg):
     """One writer, up to 2 tries (script + one repair). Returns episode or None."""
     messages = [{"role": "system", "content": SYSTEM_V2}, {"role": "user", "content": user}]
     last_err = None
-    for attempt in range(2):
+    for attempt in range(3):
         raw = None
         for model in models:
             try:
@@ -328,6 +332,10 @@ def try_provider(prov_name, cfg, models, user, item_arg):
                 if e.code not in (400, 401, 402, 403, 404, 410, 429):
                     print(f"{prov_name} hard failure, moving to next writer", file=sys.stderr)
                     return None
+            except ValueError as e:
+                last_err = f"{prov_name}/{model}: {e}"
+                print(last_err, file=sys.stderr)
+                continue
             except urllib.error.URLError as e:
                 last_err = f"cannot reach {prov_name} API: {e}"
                 print(last_err, file=sys.stderr)
